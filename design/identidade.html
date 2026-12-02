@@ -1,0 +1,218 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @font-face { font-family: 'KFDisplay'; src: local('Bahnschrift'); font-stretch: 75% 100%; font-weight: 300 700; }
+  html,body{margin:0;padding:0;background:transparent}
+  *{box-sizing:border-box}
+  .peca{position:relative;overflow:hidden;color:#fff;font-family:'Bahnschrift','Segoe UI',sans-serif}
+  .display{font-family:'Bahnschrift';font-stretch:condensed;font-weight:700;letter-spacing:.02em;line-height:1.12;text-transform:uppercase;padding-top:.06em}
+  .tag{font-family:'Bahnschrift';font-weight:600;letter-spacing:.38em;text-transform:uppercase}
+</style></head>
+<body>
+<div id="root"></div>
+<script>
+// ---------------------------------------------------------------- dados
+const MOD = {
+  qg:        ['#7C3AED', 'Central de Comando', 'Visão geral da facção'],
+  rh:        ['#3B82F6', 'Recrutamento', 'Alistamento e fichas'],
+  ponto:     ['#10B981', 'Bate-Ponto', 'Controle de serviço'],
+  farm:      ['#F59E0B', 'Metas de Farm', 'Produção da facção'],
+  plantao:   ['#06B6D4', 'Escala de Plantão', 'Cobertura da liderança'],
+  tribunal:  ['#EF4444', 'Tribunal', 'Disciplina e conduta'],
+  xp:        ['#A855F7', 'Patentes', 'Progresso dos membros'],
+  tags:      ['#64748B', 'Tags de Cargo', 'Identificação automática'],
+  faq:       ['#14B8A6', 'Respostas', 'Atendimento automático'],
+  aliancas:  ['#EAB308', 'Diplomacia', 'Alianças e rivais'],
+  alerta:    ['#F97316', 'Alerta Geral', 'Convocação imediata'],
+  expurgo:   ['#DC2626', 'Expurgo', 'Controle de inativos'],
+  sugestoes: ['#22C55E', 'Sugestões', 'A voz da facção'],
+  boletim:   ['#8B5CF6', 'Boletim Semanal', 'Relatório da semana'],
+  saude:     ['#22D3EE', 'Índice de Saúde', 'Diagnóstico da facção'],
+  organo:    ['#6366F1', 'Hierarquia', 'Organograma vivo'],
+  vip:       ['#FACC15', 'Premium', 'Operação completa'],
+  dev:       ['#94A3B8', 'Desenvolvedor', 'Controle do sistema'],
+};
+const ROXO = '#7C3AED';
+
+// ícones em linha (grade 24x24)
+const IC = {
+  qg: '<circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><path d="M12 12 17 7a7 7 0 0 1 2 5z" fill="currentColor" fill-opacity=".45"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/>',
+  rh: '<rect x="3" y="5" width="18" height="14" rx="2.2"/><circle cx="8.6" cy="10.6" r="2"/><path d="M5.8 15.8c.6-1.5 1.6-2.1 2.8-2.1s2.2.6 2.8 2.1M14 10h4.2M14 13.4h4.2"/>',
+  ponto: '<circle cx="12" cy="13.5" r="7.2"/><path d="M12 13.5V9.6M9.8 2.8h4.4M12 2.8v3.4M18.4 6.6l1.6-1.6"/>',
+  farm: '<path d="M3 7.6 12 3l9 4.6v8.8L12 21l-9-4.6z"/><path d="M3 7.6 12 12l9-4.4M12 12v9M7.5 5.3l9 4.5"/>',
+  plantao: '<path d="M12 12.5V21M8.2 21h7.6"/><circle cx="12" cy="10" r="1.7"/><path d="M8.7 6.6a4.8 4.8 0 0 0 0 6.8M15.3 6.6a4.8 4.8 0 0 1 0 6.8M5.8 3.7a8.9 8.9 0 0 0 0 12.6M18.2 3.7a8.9 8.9 0 0 1 0 12.6"/>',
+  tribunal: '<path d="M12 3.5V20M7.5 20.5h9M4.5 7h15"/><path d="M4.5 7 2.2 13h4.6zM19.5 7l-2.3 6h4.6z"/><path d="M2.2 13a2.3 2.3 0 0 0 4.6 0M17.2 13a2.3 2.3 0 0 0 4.6 0"/>',
+  xp: '<path d="M5 14.5 12 10l7 4.5M5 19.5 12 15l7 4.5"/><path d="m12 2.6 1.3 2.6 2.9.4-2.1 2 .5 2.9L12 9.1l-2.6 1.4.5-2.9-2.1-2 2.9-.4z"/>',
+  tags: '<path d="M3 11.6V4a1 1 0 0 1 1-1h7.6l9.4 9.4-8.6 8.6z"/><circle cx="7.6" cy="7.6" r="1.6"/>',
+  faq: '<path d="M4 4.5h16v11.5H10l-5 4.2v-4.2H4z"/><path d="M8.5 10.3h.01M12 10.3h.01M15.5 10.3h.01" stroke-width="3"/>',
+  aliancas: '<circle cx="9" cy="12" r="5.6"/><circle cx="15" cy="12" r="5.6"/>',
+  alerta: '<path d="M6.2 18v-5a5.8 5.8 0 0 1 11.6 0v5"/><path d="M4 18h16v3H4zM12 2.8v2.4M4.3 6.1l1.6 1.6M19.7 6.1l-1.6 1.6M12 12v3"/>',
+  expurgo: '<circle cx="9" cy="8" r="3.8"/><path d="M2.5 20.5c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 11h6"/>',
+  sugestoes: '<path d="M9.2 17.6h5.6M10.2 21h3.6"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2v.2h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
+  boletim: '<rect x="3" y="4" width="14.5" height="16" rx="1.2"/><path d="M17.5 8.5H21v9.4a2.1 2.1 0 0 1-2.1 2.1H17M6.4 8.4h7.8M6.4 12h7.8M6.4 15.6h4.6"/>',
+  saude: '<path d="M2 12.5h4.2l2.4-6 4.2 12 2.6-6H22"/>',
+  organo: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2.8" y="16" width="6" height="5" rx="1"/><rect x="15.2" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M5.8 16v-4h12.4v4"/>',
+  vip: '<path d="M6.2 3.5h11.6L22 9.3 12 20.8 2 9.3z"/><path d="M2 9.3h20M8.2 9.3 12 20.8l3.8-11.5M9.2 3.5l-1 5.8M14.8 3.5l1 5.8"/>',
+  dev: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4.2 10 19.8"/>',
+  voltar: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  editar: '<path d="M4 20h4.2L19.4 8.8 15.2 4.6 4 15.8z"/><path d="m13.2 6.6 4.2 4.2"/>',
+  publicar: '<path d="M21 3 3.5 10.2l7.2 3.1 3.1 7.2z"/><path d="M10.7 13.3 21 3"/>',
+  ranking: '<path d="M8 3.6h8v5.2a4 4 0 0 1-8 0z"/><path d="M8 5.6H5.2a3 3 0 0 0 3 4.2M16 5.6h2.8a3 3 0 0 1-3 4.2M12 12.8v3.6M8 21h8M9.2 16.4h5.6V21H9.2z"/>',
+  relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.4 2"/>',
+  alvo: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/>',
+  adicionar: '<path d="M12 5v14M5 12h14"/>',
+  remover: '<path d="M4 7h16M9.4 7V4.2h5.2V7M6 7l1 13.2h10L18 7M10 11v5.8M14 11v5.8"/>',
+  atualizar: '<path d="M20 11.5a8 8 0 1 0-2.4 5.8"/><path d="M20 4.2V11.5h-7.3"/>',
+  ok: '<path d="m5 12.6 4.6 4.6L19 7.4"/>',
+  erro: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  canal: '<path d="M9.6 3.5 7.4 20.5M16.6 3.5l-2.2 17M4.5 9h16M3.5 15h16"/>',
+  cargo: '<path d="M12 3 19.5 6v6c0 4.4-3.1 7.8-7.5 9-4.4-1.2-7.5-4.6-7.5-9V6z"/><path d="m9 12 2.2 2.2L15.4 10"/>',
+};
+const EXTRA = { ok: '#10B981', erro: '#EF4444' };
+const cor = (m) => (MOD[m] ? MOD[m][0] : EXTRA[m] || ROXO);
+
+function icone(nome, tam, c = '#fff', sw = 2.1) {
+  return `<svg width="${tam}" height="${tam}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" style="color:${c}">${IC[nome]}</svg>`;
+}
+function claro(hex, f) { // clareia (f>0) ou escurece (f<0)
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const t = f > 0 ? 255 : 0, p = Math.abs(f);
+  r = Math.round((t - r) * p + r); g = Math.round((t - g) * p + g); b = Math.round((t - b) * p + b);
+  return `rgb(${r},${g},${b})`;
+}
+
+// gerador pseudoaleatório com semente (o skyline sai igual em toda renderização)
+function rng(s) { return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+
+// skyline da cidade (silhueta) com janelas acesas
+function cidade(w, h, semente, c) {
+  const r = rng(semente);
+  let x = -10, svg = '';
+  while (x < w) {
+    const bw = 30 + r() * 80, bh = h * (0.25 + r() * 0.75);
+    svg += `<rect x="${x}" y="${h - bh}" width="${bw}" height="${bh}" fill="#06030d"/>`;
+    if (r() > 0.6) svg += `<rect x="${x + bw / 2 - 1.5}" y="${h - bh - 18 - r() * 30}" width="3" height="${30 + r() * 30}" fill="#06030d"/>`;
+    for (let wy = h - bh + 10; wy < h - 8; wy += 13) for (let wx = x + 7; wx < x + bw - 8; wx += 11)
+      if (r() > 0.83) svg += `<rect x="${wx}" y="${wy}" width="4" height="6" fill="${r() > 0.75 ? c : '#f5d48a'}" opacity="${0.25 + r() * 0.5}"/>`;
+    x += bw + 2 + r() * 6;
+  }
+  return `<svg width="${w}" height="${h}" style="position:absolute;left:0;bottom:0">${svg}</svg>`;
+}
+
+// emblema KodaFive: escudo de 5 lados, K em estêncil, 5 barras no topo
+function emblema(tam, { brilho = true } = {}) {
+  return `<svg width="${tam}" height="${tam}" viewBox="0 0 100 100">
+    <defs>
+      <linearGradient id="ebg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241047"/><stop offset="1" stop-color="#0b0618"/></linearGradient>
+      <linearGradient id="ebd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C4B5FD"/><stop offset=".5" stop-color="#8B5CF6"/><stop offset="1" stop-color="#5B21B6"/></linearGradient>
+      <linearGradient id="ek" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D8CCFF"/></linearGradient>
+      <filter id="eg" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    </defs>
+    <g ${brilho ? 'filter="url(#eg)"' : ''}>
+      <path d="M10 9 H90 L96 48 L50 95 L4 48 Z" fill="url(#ebg)" stroke="url(#ebd)" stroke-width="4.5" stroke-linejoin="round"/>
+    </g>
+    <path d="M16.5 15 H83.5 L88.5 47 L50 86.5 L11.5 47 Z" fill="none" stroke="#8B5CF6" stroke-opacity=".35" stroke-width="1.2"/>
+    ${[0, 1, 2, 3, 4].map(i => `<rect x="${31 + i * 8}" y="19.5" width="5" height="5" rx="1" fill="${i === 2 ? '#C4B5FD' : '#8B5CF6'}" opacity="${i === 2 ? 1 : .75}"/>`).join('')}
+    <g fill="url(#ek)">
+      <path d="M29.5 30 H41.5 V72 H29.5 Z"/>
+      <path d="M44 47.5 L58.5 30 H73 L54.5 52.5 Z"/>
+      <path d="M50.5 46 L73 72 H58.5 L44 55.5 Z"/>
+    </g>
+    <path d="M29.5 51 H41.5" stroke="#120826" stroke-width="2.4"/>
+  </svg>`;
+}
+
+function wordmark(tam) {
+  return `<div class="display" style="font-size:${tam}px;display:flex;gap:${tam * 0.08}px;align-items:baseline">
+    <span style="background:linear-gradient(180deg,#fff,#E9E2FF);-webkit-background-clip:text;color:transparent">KODA</span><span style="background:linear-gradient(180deg,#C4B5FD,#8B5CF6);-webkit-background-clip:text;color:transparent">FIVE</span></div>`;
+}
+
+// fundo noir tático
+function fundo(w, h, c, semente, { cidadeAlt = 0.42, glowX = 78 } = {}) {
+  return `
+    <div style="position:absolute;inset:0;background:
+      radial-gradient(55% 90% at ${glowX}% 60%, ${c}55 0%, ${c}22 35%, transparent 70%),
+      radial-gradient(70% 120% at 0% 0%, #3b167a 0%, transparent 55%),
+      linear-gradient(135deg,#140a2b 0%,#0b0618 55%,#05030b 100%)"></div>
+    <svg width="${w}" height="${h}" style="position:absolute;inset:0;opacity:.10">
+      <defs><pattern id="hx${semente}" width="56" height="48.5" patternUnits="userSpaceOnUse" patternTransform="scale(1)">
+        <path d="M14 0h28l14 24.25L42 48.5H14L0 24.25z" fill="none" stroke="#fff" stroke-width="1"/></pattern>
+        <linearGradient id="fm${semente}" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".55" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff"/></linearGradient>
+        <mask id="mk${semente}"><rect width="${w}" height="${h}" fill="url(#fm${semente})"/></mask></defs>
+      <rect width="${w}" height="${h}" fill="url(#hx${semente})" mask="url(#mk${semente})"/>
+    </svg>
+    <div style="position:absolute;left:0;right:0;bottom:0;height:${h * cidadeAlt}px;opacity:.95">${cidade(w, h * cidadeAlt, semente, c)}</div>
+    <div style="position:absolute;left:0;right:0;bottom:0;height:${h * 0.5}px;background:linear-gradient(0deg,#05030bcc,transparent)"></div>
+    <div style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 4px)"></div>`;
+}
+
+// selo hexagonal com ícone
+function selo(nome, tam, c) {
+  return `<div style="position:relative;width:${tam}px;height:${tam}px">
+    <svg width="${tam}" height="${tam}" viewBox="0 0 100 100" style="position:absolute;inset:0;filter:drop-shadow(0 0 ${tam * 0.12}px ${c}aa)">
+      <defs><linearGradient id="sg${nome}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${claro(c, 0.25)}"/><stop offset="1" stop-color="${claro(c, -0.45)}"/></linearGradient></defs>
+      <path d="M50 3 91 26.5v47L50 97 9 73.5v-47z" fill="url(#sg${nome})" stroke="${claro(c, 0.55)}" stroke-width="2.5"/>
+      <path d="M50 11 84 30.5v39L50 89 16 69.5v-39z" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="1.2"/>
+    </svg>
+    <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">${icone(nome, tam * 0.46, '#fff', 2)}</div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- peças
+const p = new URLSearchParams(location.search).get('p') || 'banner-qg';
+const R = document.getElementById('root');
+
+function banner(m) {
+  const [c, titulo, sub] = MOD[m];
+  const W = 1500, H = 450;
+  return `<div class="peca" style="width:${W}px;height:${H}px">
+    ${fundo(W, H, c, m.length * 97 + m.charCodeAt(0) * 13)}
+    <div style="position:absolute;left:0;top:0;bottom:0;width:10px;background:linear-gradient(180deg,${c},${claro(c, -0.5)})"></div>
+    <div style="position:absolute;right:150px;top:50%;transform:translateY(-50%)">${selo(m, 270, c)}</div>
+    <div style="position:absolute;right:62px;top:42px;opacity:.9">${emblema(54, { brilho: false })}</div>
+    <div style="position:absolute;left:92px;top:0;height:${H}px;display:flex;flex-direction:column;justify-content:center;max-width:950px">
+      <div class="tag" style="font-size:21px;color:${claro(c, 0.35)};margin-bottom:22px;display:flex;align-items:center;gap:16px">
+        <span style="display:inline-block;width:46px;height:4px;background:${c};border-radius:3px"></span>KodaFive <span style="color:#fff;opacity:.35">/</span> ${sub}</div>
+      <div class="display titulo" style="font-size:132px;background:linear-gradient(180deg,#fff 0%,#fff 55%,${claro(c, 0.55)} 100%);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 5px 0 rgba(0,0,0,.45))">${titulo}</div>
+      <div style="margin-top:26px;display:flex;gap:10px">${[0, 1, 2, 3, 4].map(i => `<span style="width:${i === 0 ? 70 : 18}px;height:6px;border-radius:3px;background:${i === 0 ? c : '#ffffff33'}"></span>`).join('')}</div>
+    </div>
+  </div>`;
+}
+
+const pecas = {
+  avatar: () => `<div class="peca" style="width:1024px;height:1024px;background:
+      radial-gradient(60% 60% at 50% 48%, #7C3AED 0%, #4C1D95 40%, #140a2b 75%, #07040f 100%)">
+      <div style="position:absolute;inset:0;background:repeating-conic-gradient(from 0deg at 50% 48%, rgba(255,255,255,.035) 0 4deg, transparent 4deg 16deg)"></div>
+      <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)">${emblema(760)}</div></div>`,
+  icone: () => `<div class="peca" style="width:512px;height:512px"><div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)">${emblema(500)}</div></div>`,
+  logo: () => `<div class="peca" style="width:1400px;height:420px;display:flex;align-items:center;gap:46px;padding-left:40px">
+      ${emblema(340)}<div>${wordmark(210)}<div class="tag" style="font-size:30px;color:#C4B5FD;margin-top:18px">Gestão de facção</div></div></div>`,
+  perfil: () => `<div class="peca" style="width:1360px;height:480px">
+      ${fundo(1360, 480, ROXO, 777, { cidadeAlt: 0.5, glowX: 50 })}
+      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:40px;padding-bottom:40px">
+        ${emblema(230)}<div>${wordmark(150)}<div class="tag" style="font-size:24px;color:#C4B5FD;margin-top:16px">Gestão de facção • nível profissional</div></div></div></div>`,
+};
+for (const m of Object.keys(MOD)) pecas[`banner-${m}`] = () => banner(m);
+
+// emoji do app: ladrilho com gradiente da cor + ícone branco (lê bem no tema claro e escuro)
+function emoji(nome) {
+  const c = cor(nome);
+  return `<div class="peca" style="width:128px;height:128px">
+    <svg width="128" height="128" viewBox="0 0 128 128" style="position:absolute;inset:0">
+      <defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${claro(c, 0.18)}"/><stop offset="1" stop-color="${claro(c, -0.38)}"/></linearGradient></defs>
+      <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#tg)"/>
+      <rect x="5.5" y="5.5" width="117" height="117" rx="28.5" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3"/>
+    </svg>
+    <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">${icone(nome, 80, '#fff', 2.4)}</div></div>`;
+}
+for (const n of Object.keys(IC)) pecas[`emoji-${n}`] = () => emoji(n);
+
+R.innerHTML = pecas[p]();
+document.querySelectorAll('.titulo').forEach(w => {
+  w.style.whiteSpace = 'nowrap';
+  let s = parseFloat(getComputedStyle(w).fontSize);
+  while (w.scrollWidth > 900 && s > 50) { s -= 2; w.style.fontSize = s + 'px'; }
+});
+window.PECAS = Object.keys(pecas);
+</script>
+</body></html>

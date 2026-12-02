@@ -1,0 +1,99 @@
+// Roteador único: todo botão, menu, formulário e comando passa por aqui.
+// customId no formato "modulo:acao:arg1:arg2" (máx. 100 caracteres).
+const fs = require('fs');
+const path = require('path');
+const { Ctx } = require('./ctx');
+const perms = require('./perms');
+const kit = require('../ui/kit');
+const { log, webhook } = require('./log');
+
+const L = log('rotas');
+const rotas = new Map();      // 'modulo:acao' -> handler
+const legado = [];            // [regex, (match) => 'modulo:acao:args']
+const comandos = new Map();   // nome -> comando
+const modulos = [];
+
+function carregar() {
+  if (modulos.length) return modulos;
+  const dir = path.join(__dirname, '..', 'modules');
+  for (const arq of fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort()) {
+    const mod = require(path.join(dir, arq));
+    modulos.push(mod);
+    for (const [acao, h] of Object.entries(mod.rotas || {})) {
+      const chave = `${mod.nome}:${acao}`;
+      if (rotas.has(chave)) throw new Error(`rota duplicada: ${chave}`);
+      rotas.set(chave, { perm: 'admin', ...h, chave, modulo: mod.nome });
+    }
+    for (const l of mod.legado || []) legado.push(l);
+    for (const c of mod.comandos || []) comandos.set(c.dados.name, { perm: 'publico', ...c, modulo: mod.nome });
+  }
+  L.info(`${modulos.length} módulos, ${rotas.size} rotas, ${comandos.size} comandos`);
+  return modulos;
+}
+
+function resolver(customId) {
+  let id = customId;
+  for (const [re, destino] of legado) {
+    const m = id.match(re);
+    if (m) { id = typeof destino === 'function' ? destino(m) : destino; break; }
+  }
+  const partes = id.split(':');
+  const h = rotas.get(`${partes[0]}:${partes[1]}`);
+  return h ? { h, args: partes.slice(2) } : null;
+}
+
+// Painel de "função Premium"
+async function ofertaPremium(ctx) {
+  const premium = require('../modules/vip');
+  return ctx.responder(premium.oferta());
+}
+
+async function executar(ctx, h, args, extra) {
+  const cfg = await ctx.cfg();
+  if (!perms.pode(h.perm, { membro: ctx.membro, guild: ctx.guild, uid: ctx.uid, cfg })) {
+    return ctx.erro(`Esta ação é exclusiva para ${perms.NOMES[h.perm] || 'a equipe autorizada'}.`, { titulo: 'Acesso restrito' });
+  }
+  if (h.vip && !(await ctx.premium())) return ofertaPremium(ctx);
+  return h.run(ctx, args, extra);
+}
+
+async function tratar(i) {
+  if (!i.guildId) {
+    if (i.isRepliable()) return i.reply({ ...kit.aviso('info', 'O KodaFive funciona dentro dos servidores. Use os comandos lá.') }).catch(() => {});
+    return;
+  }
+  let ctx;
+  const inicio = Date.now();
+  try {
+    if (i.isAutocomplete()) {
+      const c = comandos.get(i.commandName);
+      return c?.autocompletar ? c.autocompletar(i) : i.respond([]);
+    }
+    if (i.isChatInputCommand() || i.isContextMenuCommand()) {
+      const c = comandos.get(i.commandName);
+      if (!c) return;
+      ctx = new Ctx(i, { modo: 'reply', abreModal: !!c.abreModal });
+      await executar(ctx, c, [], undefined);
+    } else if (i.isMessageComponent() || i.isModalSubmit()) {
+      const r = resolver(i.customId);
+      if (!r) {
+        ctx = new Ctx(i, { modo: 'reply' });
+        return ctx.info('Este painel é de uma versão anterior do KodaFive. Peça para a administração publicar o painel de novo.', { titulo: 'Painel desatualizado' });
+      }
+      ctx = new Ctx(i, { abreModal: !!r.h.abreModal, modo: r.h.modo || 'auto' });
+      await executar(ctx, r.h, r.args);
+    }
+  } catch (e) {
+    const codigo = Math.random().toString(36).slice(2, 7).toUpperCase();
+    L.error(`[${codigo}] ${i.customId || i.commandName}:`, e?.stack || e);
+    webhook({ title: `Erro ${codigo}`, description: `\`${i.customId || i.commandName}\`\n\`\`\`${String(e?.message || e).slice(0, 900)}\`\`\``, color: 0xEF4444,
+      footer: { text: `servidor ${i.guildId}` } });
+    if (ctx) await ctx.erro(`Algo deu errado do nosso lado. Já fomos avisados.\n-# Código do erro: \`${codigo}\``).catch(() => {});
+  } finally {
+    ctx?.fim();
+    const ms = Date.now() - inicio;
+    if (ms > 2500) L.warn(`interação lenta (${ms} ms): ${i.customId || i.commandName}`);
+  }
+}
+
+module.exports = { carregar, tratar, resolver, rotas, comandos, modulos, executar };

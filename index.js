@@ -1,135 +1,59 @@
-require('dotenv').config();
-const { Client, GatewayIntentBits, Collection } = require('discord.js');
-const fs = require('fs');
-const path = require('path');
-const { iniciarBanco } = require('./src/database/db.js');
-const { iniciarSchedulerFarm } = require('./src/utils/farmScheduler');
-const { iniciarSchedulerExpurgo } = require('./src/utils/expurgoScheduler');
-const { iniciarSchedulerVip } = require('./src/utils/vipScheduler');
-const { iniciarLembreteScheduler } = require('./src/utils/lembreteScheduler');
-const { sendLogWebhook } = require('./src/utils/webhookLogger');
+// KodaFive v2 — gestão profissional de facções de RP no Discord.
+const { Client, GatewayIntentBits: G, Partials, Options, ActivityType, Events } = require('discord.js');
+const { env, exigir } = require('./src/core/env');
+const { log, webhook } = require('./src/core/log');
+const db = require('./src/core/db');
+const router = require('./src/core/router');
+const scheduler = require('./src/core/scheduler');
+const eventos = require('./src/events');
 
-// Configurando o cliente inquebrável com os Intents necessários
-const client = new Client({
-    intents: [
-        GatewayIntentBits.Guilds,
-        GatewayIntentBits.GuildMessages,
-        GatewayIntentBits.GuildMembers,
-        GatewayIntentBits.DirectMessages,
-        GatewayIntentBits.MessageContent // Pra ler palavras-chave do FAQ
-    ]
-});
+const L = log('kodafive');
 
-// Criando a coleção pra guardar os comandos em memória
-client.commands = new Collection();
+async function main() {
+  exigir('token', 'databaseUrl');
+  await db.migrar();
+  router.carregar();
 
-// ==========================================
-// 📂 CARREGADOR DE COMANDOS (Command Handler)
-// ==========================================
-console.log('--- CARREGANDO COMANDOS ---');
-const commandsPath = path.join(__dirname, 'src', 'commands');
-const commandFolders = fs.readdirSync(commandsPath);
+  const client = new Client({
+    intents: [G.Guilds, G.GuildMembers, G.GuildMessages, G.MessageContent, G.GuildVoiceStates],
+    partials: [Partials.GuildMember],
+    // Memória enxuta: o bot guarda só o necessário, mesmo em centenas de servidores
+    makeCache: Options.cacheWithLimits({
+      ...Options.DefaultMakeCacheSettings,
+      MessageManager: 25,
+      ReactionManager: 0,
+      ReactionUserManager: 0,
+      GuildEmojiManager: 0,
+      GuildStickerManager: 0,
+      GuildScheduledEventManager: 0,
+      GuildInviteManager: 0,
+      StageInstanceManager: 0,
+      PresenceManager: 0,
+      ThreadMemberManager: 0,
+      AutoModerationRuleManager: 0,
+      GuildMemberManager: { maxSize: 400, keepOverLimit: (m) => m.id === m.client.user.id },
+    }),
+    sweepers: {
+      ...Options.DefaultSweeperSettings,
+      messages: { interval: 900, lifetime: 1800 },
+      users: { interval: 1800, filter: () => (u) => u.id !== u.client.user.id },
+    },
+    presence: { activities: [{ name: 'a facção em ordem • /kodafive', type: ActivityType.Watching }] },
+  });
 
-for (const folder of commandFolders) {
-    const folderPath = path.join(commandsPath, folder);
-    const commandFiles = fs.readdirSync(folderPath).filter(file => file.endsWith('.js'));
-    
-    for (const file of commandFiles) {
-        const filePath = path.join(folderPath, file);
-        const command = require(filePath);
-        
-        if ('name' in command && 'execute' in command) {
-            client.commands.set(command.name, command);
-            console.log(`[COMANDO] /${command.name} carregado no pente.`);
-        } else {
-            console.log(`[AVISO] A fita no arquivo ${file} tá faltando 'name' ou 'execute'.`);
-        }
-    }
-}
-iniciarSchedulerFarm(client);
-console.log('[SISTEMA] Motor de reset de metas ativado!');
-iniciarSchedulerExpurgo(client);
-console.log('[SISTEMA] Motor de expurgo automático ativado!');
-iniciarSchedulerVip(client);
-console.log('[SISTEMA] Motor de expiração VIP ativado!');
-iniciarLembreteScheduler(client);
-console.log('[SISTEMA] Motor de lembretes automáticos ativado!');
+  eventos.registrar(client);
+  client.once(Events.ClientReady, async () => {
+    L.info(`online como ${client.user.tag} em ${client.guilds.cache.size} servidores (v${env.version})`);
+    scheduler.iniciar(client);
+    webhook({ title: 'KodaFive online', description: `v${env.version} • ${client.guilds.cache.size} servidores`, color: 0x10B981 });
+  });
 
-// ==========================================
-// 📂 CARREGADOR DE EVENTOS (Event Handler)
-// ==========================================
-console.log('\n--- CARREGANDO EVENTOS ---');
-const eventsPath = path.join(__dirname, 'src', 'events');
+  process.on('unhandledRejection', (e) => L.error('promessa sem tratamento', e?.stack || e));
+  process.on('uncaughtException', (e) => L.error('exceção sem tratamento', e?.stack || e));
+  const sair = async () => { L.info('desligando…'); await client.destroy().catch(() => {}); await db.fechar().catch(() => {}); process.exit(0); };
+  process.on('SIGINT', sair); process.on('SIGTERM', sair);
 
-// Função recursiva pra ler as subpastas (como a sua pasta ready/)
-const loadEvents = (dir) => {
-    const files = fs.readdirSync(dir);
-    for (const file of files) {
-        const filePath = path.join(dir, file);
-        const stat = fs.statSync(filePath);
-        
-        if (stat.isDirectory()) {
-            loadEvents(filePath); // Se for pasta, entra nela e lê também
-        } else if (file.endsWith('.js')) {
-            const eventName = file.replace('.js', '');
-            const eventFunction = require(filePath);
-            
-            // Atrelando o evento ao client do Discord
-            if (typeof eventFunction === 'function') {
-                // Se for o ready.js, ele executa uma vez (once), os outros ficam escutando (on)
-                if (eventName === 'ready') {
-                    client.once(eventName, eventFunction.bind(null, client));
-                } else {
-                    client.on(eventName, eventFunction.bind(null, client));
-                }
-                console.log(`[EVENTO] ${eventName} na escuta.`);
-            }
-        }
-    }
-};
-
-loadEvents(eventsPath);
-
-// ==========================================
-// 🚀 LIGANDO A MÁQUINA
-// ==========================================
-async function ligarBot() {
-    try {
-        console.log('\n--- CONECTANDO AO BANCO DE DADOS ---');
-        await iniciarBanco(); // Cria as tabelas multi-guild no Postgre
-
-        console.log('\n--- LOGANDO NO DISCORD ---');
-        await client.login(process.env.DISCORD_TOKEN);
-        
-        // Anti-Crash Bruto: Se der algum B.O não tratado, o bot não desliga
-        process.on('unhandledRejection', (reason, promise) => {
-            console.error('[ANTI-CRASH] Rejeição não tratada:', promise, 'Motivo:', reason);
-            sendLogWebhook({
-                embeds: [{
-                    color: 15548997,
-                    title: '⚠️ REJEIÇÃO NÃO TRATADA',
-                    description: `\`\`\`${String(reason).slice(0, 1000)}\`\`\``,
-                    footer: { text: `Erro às ${new Date().toLocaleString('pt-BR')}` },
-                    timestamp: new Date().toISOString()
-                }]
-            });
-        });
-        process.on('uncaughtException', (err) => {
-            console.error('[ANTI-CRASH] Exceção não capturada:', err);
-            sendLogWebhook({
-                embeds: [{
-                    color: 15548997,
-                    title: '🚨 EXCEÇÃO NÃO CAPTURADA',
-                    description: `\`\`\`${String(err.stack || err).slice(0, 1000)}\`\`\``,
-                    footer: { text: `Erro às ${new Date().toLocaleString('pt-BR')}` },
-                    timestamp: new Date().toISOString()
-                }]
-            });
-        });
-
-    } catch (error) {
-        console.error('[ERRO FATAL] Deu ruim ao ligar o sistema:', error);
-    }
+  await client.login(env.token);
 }
 
-ligarBot();
+main().catch((e) => { L.error('falha ao iniciar', e?.stack || e); process.exit(1); });

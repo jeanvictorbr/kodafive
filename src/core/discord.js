@@ -1,0 +1,46 @@
+// Atalhos seguros para a API do Discord (nunca derrubam o bot).
+const { log } = require('./log');
+const L = log('discord');
+
+async function canal(client, id) {
+  if (!id) return null;
+  return client.channels.cache.get(id) || client.channels.fetch(id).catch(() => null);
+}
+
+async function membro(guild, uid) {
+  if (!guild || !uid) return null;
+  return guild.members.cache.get(uid) || guild.members.fetch(uid).catch(() => null);
+}
+
+async function enviar(client, canalId, payload) {
+  const c = await canal(client, canalId);
+  if (!c?.isTextBased?.()) return null;
+  return c.send(payload).catch(e => { L.debug(`envio falhou em ${canalId}`, e.message); return null; });
+}
+
+async function dm(user, payload) {
+  return user.send(payload).then(() => true).catch(() => false);
+}
+
+// Painel público que se atualiza sozinho: edita a mensagem salva; se não der (apagada, versão antiga), posta outra.
+async function publicarOuEditar(client, canalId, msgId, payload) {
+  const c = await canal(client, canalId);
+  if (!c?.isTextBased?.()) return null;
+  if (msgId) {
+    const m = await c.messages.fetch(msgId).catch(() => null);
+    if (m) {
+      const editada = await m.edit({ content: null, embeds: [], ...payload }).catch(() => null);
+      if (editada) return editada;
+      await m.delete().catch(() => {});
+    }
+  }
+  return c.send(payload).catch(e => { L.debug(`publicar falhou em ${canalId}`, e.message); return null; });
+}
+
+// Busca todos os membros com limite de tempo (para Alerta, Expurgo, Tags)
+async function todosMembros(guild) {
+  if (guild.members.cache.size >= guild.memberCount) return guild.members.cache;
+  try { return await guild.members.fetch({ time: 60_000 }); } catch { return guild.members.cache; }
+}
+
+module.exports = { canal, membro, enviar, dm, publicarOuEditar, todosMembros };

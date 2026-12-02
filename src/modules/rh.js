@@ -1,0 +1,227 @@
+// Recrutamento: ficha pelo formulário novo do Discord, aprovação em um clique, ranking de recrutadores.
+const db = require('../core/db');
+const kit = require('../ui/kit');
+const nav = require('../ui/nav');
+const T = require('../ui/theme');
+const cfgRepo = require('../repo/config');
+const dc = require('../core/discord');
+const { ts } = require('../core/time');
+
+const PADRAO = {
+  titulo: 'Alistamento aberto',
+  desc: 'Quer fazer parte da facção? Preencha a ficha abaixo. A equipe de recrutamento analisa cada pedido e você recebe a resposta por mensagem direta.',
+};
+
+async function painel(ctx) {
+  const cfg = await ctx.cfg();
+  const [pend, aprov, top] = await Promise.all([
+    db.one("SELECT COUNT(*)::int AS n FROM recrutamento WHERE guild_id = $1 AND status = 'pendente'", [ctx.gid]),
+    db.one("SELECT COUNT(*)::int AS n FROM recrutamento WHERE guild_id = $1 AND status = 'aprovado' AND data_registro > NOW() - INTERVAL '30 days'", [ctx.gid]),
+    db.rows('SELECT user_id, pontos FROM ranking_recrutadores WHERE guild_id = $1 ORDER BY pontos DESC LIMIT 3', [ctx.gid]),
+  ]);
+  return kit.msg(kit.painel('rh', [
+    ...kit.cabecalho('rh', 'Recrutamento', 'Fichas chegam no canal da equipe com aprovação em um clique.'),
+    kit.sep(),
+    kit.texto([
+      kit.campo('Canal de fichas', kit.canal(cfg.canal_rh_id)),
+      kit.campo('Cargo dos aprovados', kit.cargo(cfg.cargo_aprovado_id)),
+      kit.campo('Equipe de recrutamento', kit.cargo(cfg.cargo_recrutador_id)),
+      kit.campo('Apelido automático', `\`${cfg.rec_apelido_formato || '{nome} | {id}'}\``),
+    ].join('\n')),
+    kit.sep(),
+    kit.texto(`📥 **${pend?.n || 0}** fichas aguardando  •  ✅ **${aprov?.n || 0}** aprovados em 30 dias` +
+      (top.length ? `\n-# Destaques: ${top.map((t, i) => `${kit.medalha(i)} <@${t.user_id}> (${t.pontos})`).join('  ')}` : '')),
+    kit.sep(),
+    nav.seletorCanal('canal_rh_id', 'rh', 'Canal onde as fichas chegam', cfg.canal_rh_id),
+    nav.seletorCargo('cargo_aprovado_id', 'rh', 'Cargo entregue ao aprovado', cfg.cargo_aprovado_id),
+    nav.seletorCargo('cargo_recrutador_id', 'rh', 'Cargo da equipe de recrutamento', cfg.cargo_recrutador_id),
+    nav.voltar([
+      kit.botao({ id: 'rh:visual', rotulo: 'Personalizar', emoji: 'editar' }),
+      kit.botao({ id: 'rh:publicar', rotulo: 'Publicar painel', estilo: 'primario', emoji: 'publicar' }),
+      kit.botao({ id: 'rh:ranking', rotulo: 'Ranking', emoji: 'ranking' }),
+    ]),
+  ]), { efemero: true });
+}
+
+function painelPublico(cfg) {
+  return kit.msg(kit.painel('rh', [
+    kit.galeria(cfg.painel_banner || T.banner('rh')),
+    kit.texto(`# ${cfg.painel_titulo || PADRAO.titulo}\n${cfg.painel_desc || PADRAO.desc}`),
+    kit.sep(),
+    kit.texto('**Como funciona**\n`1` Clique em **Iniciar alistamento** e preencha a ficha\n`2` A equipe analisa o seu pedido\n`3` Você recebe a resposta por mensagem direta'),
+    kit.linha(kit.botao({ id: 'rh:abrir', rotulo: 'Iniciar alistamento', estilo: 'primario', emoji: 'rh' })),
+    kit.rodape(cfg.painel_rodape || cfg.nome_faccao),
+  ]));
+}
+
+function fichaCard(f, user, { decisao } = {}) {
+  const r = f.respostas || {};
+  const cor = f.status === 'aprovado' ? 0x10B981 : f.status === 'reprovado' ? 0xEF4444 : T.MODULOS.rh.cor;
+  const selo = { pendente: '🟡 Aguardando análise', aprovado: '🟢 Aprovado', reprovado: '🔴 Reprovado' }[f.status] || f.status;
+  return kit.msg(kit.painel('rh', [
+    kit.secao([
+      `## ${T.e('rh')} Ficha #${f.id}`,
+      `${kit.membro(f.user_id)} • ${selo}\n-# Enviada ${ts(f.data_registro, 'R')}`,
+    ], kit.thumb(user?.displayAvatarURL?.({ size: 256 }) || T.asset('logo/kodafive-icone.png'))),
+    kit.sep(),
+    kit.texto([
+      kit.campo('Nome no RP', f.nome_rp || '—'),
+      kit.campo('Passaporte / ID', `\`${f.passaporte}\``),
+      kit.campo('Recrutado por', f.recrutador_id ? `<@${f.recrutador_id}>` : 'Ninguém indicado'),
+      r.faccao_antes ? kit.campo('Já fez parte de facção', r.faccao_antes === 'sim' ? 'Sim' : 'Não') : null,
+      kit.campo('Experiência', f.experiencia.slice(0, 900)),
+    ].filter(Boolean).join('\n')),
+    decisao ? kit.sep() : null,
+    decisao ? kit.texto(decisao) : null,
+    f.status === 'pendente' ? kit.linha(
+      kit.botao({ id: `rh:aprovar:${f.id}`, rotulo: 'Aprovar', estilo: 'sucesso', emoji: 'ok' }),
+      kit.botao({ id: `rh:reprovar:${f.id}`, rotulo: 'Reprovar', estilo: 'perigo', emoji: 'erro' }),
+    ) : null,
+  ], { cor }), { mencoes: { parse: [] } });
+}
+
+const formatarApelido = (formato, nome, id) =>
+  (formato || '{nome} | {id}').replace('{nome}', nome || '').replace('{id}', id || '').trim().slice(0, 32);
+
+async function aprovar(ctx, id) {
+  const f = await db.one("UPDATE recrutamento SET status = 'aprovado', decidido_por = $3, decidido_em = NOW() WHERE id = $1 AND guild_id = $2 AND status = 'pendente' RETURNING *", [id, ctx.gid, ctx.uid]);
+  if (!f) return ctx.erro('Esta ficha já foi analisada por outra pessoa.');
+  const cfg = await ctx.cfg();
+  const m = await dc.membro(ctx.guild, f.user_id);
+  const avisos = [];
+  if (m) {
+    if (cfg.cargo_aprovado_id) await m.roles.add(cfg.cargo_aprovado_id, `Aprovado por ${ctx.i.user.tag}`).catch(() => avisos.push('não consegui entregar o cargo (verifique a posição do cargo do bot)'));
+    await m.setNickname(formatarApelido(cfg.rec_apelido_formato, f.nome_rp, f.passaporte)).catch(() => avisos.push('não consegui alterar o apelido'));
+    dc.dm(m.user, kit.msg(kit.painel('rh', [kit.texto(`## ✅ Você foi aprovado!\nBem-vindo à **${cfg.nome_faccao || ctx.guild.name}**. Seu acesso já está liberado.`), kit.rodape()])));
+  } else avisos.push('o candidato não está mais no servidor');
+  if (f.recrutador_id) await db.query('INSERT INTO ranking_recrutadores (guild_id, user_id, pontos) VALUES ($1,$2,1) ON CONFLICT (guild_id, user_id) DO UPDATE SET pontos = ranking_recrutadores.pontos + 1', [ctx.gid, f.recrutador_id]);
+  cfgRepo.auditar(ctx.gid, ctx.uid, 'rh.aprovar', f.user_id);
+  await ctx.atualizar(fichaCard(f, m?.user, { decisao: `✅ Aprovado por <@${ctx.uid}> ${ts(new Date(), 'R')}${avisos.length ? `\n-# ⚠️ ${avisos.join(' • ')}` : ''}` }));
+}
+
+async function reprovar(ctx, id, motivo) {
+  const f = await db.one("UPDATE recrutamento SET status = 'reprovado', decidido_por = $3, decidido_em = NOW(), motivo_decisao = $4 WHERE id = $1 AND guild_id = $2 AND status = 'pendente' RETURNING *", [id, ctx.gid, ctx.uid, motivo]);
+  if (!f) return ctx.erro('Esta ficha já foi analisada por outra pessoa.');
+  const cfg = await ctx.cfg();
+  const m = await dc.membro(ctx.guild, f.user_id);
+  if (m) dc.dm(m.user, kit.msg(kit.painel('rh', [kit.texto(`## Sua ficha não foi aprovada\nFacção **${cfg.nome_faccao || ctx.guild.name}**.${motivo ? `\n**Motivo:** ${motivo}` : ''}\nVocê pode tentar de novo mais tarde.`), kit.rodape()], { cor: 0xEF4444 })));
+  cfgRepo.auditar(ctx.gid, ctx.uid, 'rh.reprovar', f.user_id);
+  await ctx.atualizar(fichaCard(f, m?.user, { decisao: `⛔ Reprovado por <@${ctx.uid}> ${ts(new Date(), 'R')}${motivo ? `\n**Motivo:** ${motivo}` : ''}` }));
+}
+
+const modalReprovar = (id) => kit.modal({ id: `rh:reprovar_ok:${id}`, titulo: 'Reprovar ficha', campos: [
+  kit.campoTexto({ id: 'motivo', rotulo: 'Motivo (vai para o candidato)', longo: true, obrigatorio: false, max: 500 }),
+] });
+
+module.exports = {
+  nome: 'rh',
+  painel, painelPublico,
+  legado: [
+    [/^btn_abrir_modal_novato$/, 'rh:abrir'],
+    [/^btn_aprovar_(\d+)$/, (m) => `rh:aprovar_u:${m[1]}`],
+    [/^btn_reprovar_(\d+)$/, (m) => `rh:reprovar_u:${m[1]}`],
+  ],
+  rotas: {
+    abrir: {
+      perm: 'publico', abreModal: true,
+      run: async (ctx) => {
+        const cfg = await ctx.cfg();
+        if (!cfg.canal_rh_id) return ctx.erro('O recrutamento ainda não foi configurado pela administração.');
+        if (cfg.cargo_aprovado_id && ctx.membro?.roles?.cache?.has(cfg.cargo_aprovado_id)) return ctx.info('Você já faz parte da facção.');
+        return ctx.modal(kit.modal({ id: 'rh:enviar', titulo: `Ficha • ${(cfg.nome_faccao || 'Alistamento').slice(0, 30)}`, campos: [
+          kit.campoTexto({ id: 'nome', rotulo: 'Nome do personagem', max: 40, placeholder: 'Ex.: Tony Mendes' }),
+          kit.campoTexto({ id: 'passaporte', rotulo: 'Passaporte / ID na cidade', max: 20, placeholder: 'Ex.: 4521' }),
+          kit.campoTexto({ id: 'exp', rotulo: 'Sua experiência no RP', longo: true, min: 10, max: 900, placeholder: 'Conte em poucas linhas onde já jogou e o que sabe fazer.' }),
+          kit.campoUsuario({ id: 'recrutador', rotulo: 'Quem te recrutou?', descricao: 'Opcional. Escolha quem te indicou.', obrigatorio: false }),
+          kit.campoEscolha({ id: 'antes', rotulo: 'Já fez parte de outra facção?', opcoes: [{ valor: 'sim', rotulo: 'Sim' }, { valor: 'nao', rotulo: 'Não' }] }),
+        ] }));
+      },
+    },
+    enviar: {
+      perm: 'publico',
+      run: async (ctx) => {
+        const cfg = await ctx.cfg();
+        const ja = await db.one("SELECT id FROM recrutamento WHERE guild_id = $1 AND user_id = $2 AND status = 'pendente'", [ctx.gid, ctx.uid]);
+        if (ja) return ctx.info(`Você já tem uma ficha em análise (#${ja.id}). Aguarde a resposta da equipe.`);
+        const rec = ctx.usuarioCampo('recrutador');
+        const f = await db.one(`INSERT INTO recrutamento (guild_id, user_id, passaporte, experiencia, nome_rp, recrutador_id, status, respostas)
+          VALUES ($1,$2,$3,$4,$5,$6,'pendente',$7) RETURNING *`,
+        [ctx.gid, ctx.uid, ctx.campo('passaporte'), ctx.campo('exp'), ctx.campo('nome'), rec && rec.id !== ctx.uid && !rec.bot ? rec.id : null, JSON.stringify({ faccao_antes: ctx.escolha('antes') })]);
+        const enviada = await dc.enviar(ctx.client, cfg.canal_rh_id, fichaCard(f, ctx.i.user));
+        if (!enviada) {
+          await db.query('DELETE FROM recrutamento WHERE id = $1', [f.id]);
+          return ctx.erro('Não consegui entregar sua ficha à equipe. Avise a administração: o canal de fichas está sem permissão para o bot.');
+        }
+        await db.query('UPDATE recrutamento SET mensagem_id = $2 WHERE id = $1', [f.id, enviada.id]);
+        return ctx.ok('Sua ficha foi entregue à equipe de recrutamento. A resposta chega por mensagem direta, então mantenha a DM aberta.', { titulo: `Ficha #${f.id} enviada` });
+      },
+    },
+    aprovar: { perm: 'rh', run: (ctx, [id]) => aprovar(ctx, +id) },
+    reprovar: { perm: 'rh', abreModal: true, run: (ctx, [id]) => ctx.modal(modalReprovar(id)) },
+    reprovar_ok: { perm: 'rh', run: (ctx, [id]) => reprovar(ctx, +id, ctx.campo('motivo')) },
+    // botões de fichas da versão anterior
+    aprovar_u: {
+      perm: 'rh',
+      run: async (ctx, [uid]) => {
+        const f = await db.one("SELECT id FROM recrutamento WHERE guild_id = $1 AND user_id = $2 AND status = 'pendente' ORDER BY id DESC LIMIT 1", [ctx.gid, uid]);
+        return f ? aprovar(ctx, f.id) : ctx.erro('Esta ficha já foi analisada.');
+      },
+    },
+    reprovar_u: {
+      perm: 'rh', abreModal: true,
+      run: async (ctx, [uid]) => {
+        const f = await db.one("SELECT id FROM recrutamento WHERE guild_id = $1 AND user_id = $2 AND status = 'pendente' ORDER BY id DESC LIMIT 1", [ctx.gid, uid]);
+        return f ? ctx.modal(modalReprovar(f.id)) : ctx.erro('Esta ficha já foi analisada.');
+      },
+    },
+    ranking: {
+      perm: 'admin',
+      run: async (ctx) => {
+        const top = await db.rows('SELECT user_id, pontos FROM ranking_recrutadores WHERE guild_id = $1 ORDER BY pontos DESC LIMIT 15', [ctx.gid]);
+        return ctx.atualizar(kit.msg(kit.painel('rh', [
+          kit.texto(`## ${T.e('ranking')} Ranking de recrutadores`),
+          kit.sep(),
+          kit.texto(top.length ? top.map((t, i) => `${kit.medalha(i)} <@${t.user_id}> — **${t.pontos}** aprovados`).join('\n') : 'Ninguém pontuou ainda. Cada ficha aprovada com indicação soma 1 ponto ao recrutador.'),
+          kit.sep(),
+          kit.linha(kit.botao({ id: 'qg:abrir:rh', rotulo: 'Voltar', emoji: 'voltar' })),
+        ])));
+      },
+    },
+    visual: {
+      abreModal: true,
+      run: async (ctx) => {
+        const c = await ctx.cfg();
+        return ctx.modal(kit.modal({ id: 'rh:visual_ok', titulo: 'Painel de alistamento', campos: [
+          kit.campoTexto({ id: 'titulo', rotulo: 'Título', max: 80, obrigatorio: false, valor: c.painel_titulo, placeholder: PADRAO.titulo }),
+          kit.campoTexto({ id: 'desc', rotulo: 'Texto de apresentação', longo: true, max: 1500, obrigatorio: false, valor: c.painel_desc, placeholder: 'Deixe vazio para usar o texto padrão.' }),
+          kit.campoTexto({ id: 'banner', rotulo: 'Link da imagem do banner', max: 250, obrigatorio: false, valor: c.painel_banner, placeholder: 'https://… (vazio = banner KodaFive)' }),
+          kit.campoTexto({ id: 'formato', rotulo: 'Formato do apelido', max: 40, obrigatorio: false, valor: c.rec_apelido_formato, descricao: 'Use {nome} e {id}. Ex.: {nome} | {id}' }),
+        ] }));
+      },
+    },
+    visual_ok: {
+      run: async (ctx) => {
+        const banner = ctx.campo('banner');
+        if (banner && !/^https?:\/\/\S+$/i.test(banner)) return ctx.erro('O link do banner precisa começar com https://');
+        await cfgRepo.salvar(ctx.gid, { painel_titulo: ctx.campo('titulo') || null, painel_desc: ctx.campo('desc') || null, painel_banner: banner || null, rec_apelido_formato: ctx.campo('formato') || '{nome} | {id}' });
+        return ctx.atualizar(await painel(ctx));
+      },
+    },
+    publicar: {
+      run: (ctx) => ctx.atualizar(kit.msg(kit.painel('rh', [
+        kit.texto(`## ${T.e('publicar')} Publicar painel de alistamento\nEscolha o canal onde os candidatos vão clicar para preencher a ficha.`),
+        kit.linha(kit.menuCanal({ id: 'rh:publicar_ok', placeholder: 'Canal público do alistamento' })),
+        kit.linha(kit.botao({ id: 'qg:abrir:rh', rotulo: 'Voltar', emoji: 'voltar' })),
+      ]))),
+    },
+    publicar_ok: {
+      run: async (ctx) => {
+        const cfg = await ctx.cfg();
+        const m = await dc.enviar(ctx.client, ctx.valores[0], painelPublico(cfg));
+        if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira se o bot pode ver e enviar mensagens nele.');
+        await ctx.atualizar(await painel(ctx));
+        return ctx.ok(`Painel publicado em <#${ctx.valores[0]}>.`);
+      },
+    },
+  },
+};

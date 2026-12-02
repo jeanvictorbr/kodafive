@@ -1,0 +1,205 @@
+// Tribunal: multa, advertência e suspensão com prazo real (cargo aplicado e retirado sozinho) + dossiê do membro.
+const { ContextMenuCommandBuilder, ApplicationCommandType, InteractionContextType } = require('discord.js');
+const db = require('../core/db');
+const kit = require('../ui/kit');
+const nav = require('../ui/nav');
+const T = require('../ui/theme');
+const cfgRepo = require('../repo/config');
+const xp = require('../repo/xp');
+const dc = require('../core/discord');
+const { ts, duracao } = require('../core/time');
+const { emLotes } = require('../core/scheduler');
+
+const TIPOS = {
+  multa: { nome: 'Multa', e: '💸', cor: 0xF59E0B },
+  advertencia: { nome: 'Advertência', e: '⚠️', cor: 0xF97316 },
+  suspensao: { nome: 'Suspensão', e: '⛓️', cor: 0xEF4444 },
+};
+const DURACOES = [['6', '6 horas'], ['12', '12 horas'], ['24', '1 dia'], ['72', '3 dias'], ['168', '7 dias']];
+
+function modalPunicao(tipo, uid, nome) {
+  const campos = [];
+  if (tipo === 'multa') campos.push(kit.campoTexto({ id: 'valor', rotulo: 'Valor da multa', max: 12, placeholder: 'Ex.: 50000' }));
+  if (tipo === 'suspensao') campos.push(kit.campoEscolha({ id: 'horas', rotulo: 'Duração', opcoes: DURACOES.map(([v, r], i) => ({ valor: v, rotulo: r, padrao: i === 2 })) }));
+  campos.push(kit.campoTexto({ id: 'motivo', rotulo: 'Motivo', longo: true, min: 3, max: 500, placeholder: 'Descreva o ocorrido. O membro recebe esse texto.' }));
+  return kit.modal({ id: `tribunal:aplicar:${tipo}:${uid}`, titulo: `${TIPOS[tipo].nome} • ${String(nome || '').slice(0, 25)}`, campos });
+}
+
+function cardPunicao(c, alvo, juiz) {
+  const t = TIPOS[c.tipo];
+  return kit.painel('tribunal', [
+    kit.secao([
+      `## ${t.e} ${t.nome} #${c.id}`,
+      `**Membro:** <@${c.user_id}>\n**Aplicada por:** <@${juiz}>`,
+    ], kit.thumb(alvo?.displayAvatarURL?.({ size: 128 }) || T.asset('logo/kodafive-icone.png'))),
+    kit.sep(),
+    kit.texto([
+      c.tipo === 'multa' ? `**Valor:** ${kit.num(c.valor)}` : null,
+      c.tipo === 'suspensao' ? `**Duração:** ${duracao(c.duracao_horas * 3_600_000)} • termina ${ts(c.expira_em, 'f')} (${ts(c.expira_em, 'R')})` : null,
+      `**Motivo:** ${c.motivo}`,
+    ].filter(Boolean).join('\n')),
+    kit.rodape(ts(c.data, 'f')),
+  ], { cor: t.cor });
+}
+
+async function aplicar(ctx, tipo, uid) {
+  if (!TIPOS[tipo]) return ctx.erro('Tipo de punição inválido.');
+  const cfg = await ctx.cfg();
+  const motivo = ctx.campo('motivo');
+  const valor = tipo === 'multa' ? parseInt(ctx.campo('valor').replace(/\D/g, ''), 10) || 0 : 0;
+  const horas = tipo === 'suspensao' ? Math.min(720, parseInt(ctx.escolha('horas') || '24', 10)) : 0;
+  if (tipo === 'multa' && valor <= 0) return ctx.erro('Informe um valor válido para a multa.');
+  if (uid === ctx.uid) return ctx.erro('Você não pode aplicar punição em si mesmo.');
+  const alvo = await dc.membro(ctx.guild, uid);
+  if (alvo?.user?.bot) return ctx.erro('Bots não podem ser punidos.');
+
+  const c = await db.one(`INSERT INTO conduta (guild_id, user_id, tipo, motivo, valor, duracao_horas, aplicado_por, ativa, expira_em)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8, CASE WHEN $6 > 0 THEN NOW() + make_interval(hours => $6) END) RETURNING *`,
+  [ctx.gid, uid, tipo, motivo, valor, horas, ctx.uid, tipo === 'suspensao']);
+
+  const avisos = [];
+  if (tipo === 'suspensao') {
+    if (!cfg.cargo_suspenso_id) avisos.push('Sem **cargo de suspenso** configurado: a suspensão ficou só registrada.');
+    else if (alvo) await alvo.roles.add(cfg.cargo_suspenso_id, `Suspensão #${c.id}`).catch(() => avisos.push('Não consegui aplicar o cargo de suspenso (posição do cargo do bot).'));
+  }
+  const card = cardPunicao(c, alvo?.user, ctx.uid);
+  if (cfg.canal_log_tribunal_id) dc.enviar(ctx.client, cfg.canal_log_tribunal_id, kit.msg(card));
+  else avisos.push('Sem canal de registros do Tribunal configurado.');
+  const recebeu = alvo ? await dc.dm(alvo.user, kit.msg(kit.painel('tribunal', [
+    kit.texto(`## ${TIPOS[tipo].e} Você recebeu uma ${TIPOS[tipo].nome.toLowerCase()}\nFacção **${cfg.nome_faccao || ctx.guild.name}**`),
+    ...card.components.slice(1),
+  ], { cor: TIPOS[tipo].cor }))) : false;
+  cfgRepo.auditar(ctx.gid, ctx.uid, `tribunal.${tipo}`, uid);
+  return ctx.responder(kit.msg([
+    kit.painel('tribunal', [kit.texto(`✅ **${TIPOS[tipo].nome} #${c.id} registrada.** ${recebeu ? 'O membro foi avisado por DM.' : '-# O membro está com a DM fechada.'}${avisos.length ? `\n-# ⚠️ ${avisos.join('\n-# ⚠️ ')}` : ''}`)], { cor: 0x10B981 }),
+  ], { efemero: true }));
+}
+
+async function encerrarSuspensao(client, c, { por } = {}) {
+  const cfg = await cfgRepo.obter(c.guild_id);
+  const guild = client.guilds.cache.get(c.guild_id);
+  const m = guild ? await dc.membro(guild, c.user_id) : null;
+  const outra = await db.one("SELECT 1 FROM conduta WHERE guild_id = $1 AND user_id = $2 AND tipo = 'suspensao' AND ativa = true AND id <> $3", [c.guild_id, c.user_id, c.id]);
+  if (m && cfg.cargo_suspenso_id && !outra) await m.roles.remove(cfg.cargo_suspenso_id, `Fim da suspensão #${c.id}`).catch(() => {});
+  if (cfg.canal_log_tribunal_id) dc.enviar(client, cfg.canal_log_tribunal_id, kit.msg(kit.painel('tribunal', [
+    kit.texto(`🔓 **Suspensão #${c.id} encerrada** • <@${c.user_id}>\n-# ${por ? `Revogada por <@${por}>` : 'Prazo cumprido'} ${ts(new Date(), 'R')}`),
+  ], { cor: 0x10B981 })));
+  if (m) dc.dm(m.user, kit.aviso('ok', `Sua suspensão na facção **${cfg.nome_faccao || guild.name}** terminou. Bem-vindo de volta.`));
+}
+
+async function dossie(ctx, uid) {
+  const m = await dc.membro(ctx.guild, uid);
+  const user = m?.user || await ctx.client.users.fetch(uid).catch(() => null);
+  const cfg = await ctx.cfg();
+  const [cond, horas, farm, ficha, x] = await Promise.all([
+    db.rows('SELECT * FROM conduta WHERE guild_id = $1 AND user_id = $2 ORDER BY data DESC LIMIT 8', [ctx.gid, uid]),
+    db.one("SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(saida, NOW()) - entrada))), 0)::int AS s, MAX(entrada) AS ultimo FROM bate_ponto WHERE guild_id = $1 AND user_id = $2 AND entrada > NOW() - INTERVAL '30 days'", [ctx.gid, uid]),
+    db.one("SELECT COALESCE(SUM(quantidade), 0)::int AS q FROM entregas_farm WHERE guild_id = $1 AND user_id = $2 AND status = 'validado' AND data_registro >= $3", [ctx.gid, uid, cfg.farm_ciclo_inicio || new Date(0)]),
+    db.one("SELECT nome_rp, passaporte, recrutador_id, data_registro FROM recrutamento WHERE guild_id = $1 AND user_id = $2 AND status = 'aprovado' ORDER BY id DESC LIMIT 1", [ctx.gid, uid]),
+    xp.de(ctx.gid, uid),
+  ]);
+  const ativa = cond.find(c => c.tipo === 'suspensao' && c.ativa);
+  const contagem = (t) => cond.filter(c => c.tipo === t).length;
+  return kit.msg(kit.painel('tribunal', [
+    kit.secao([
+      `## 🗂️ Dossiê • ${m?.displayName || user?.username || uid}`,
+      `<@${uid}>${ativa ? ` • ⛓️ **suspenso** até ${ts(ativa.expira_em, 'f')}` : ''}\n-# ${m ? `No servidor desde ${ts(m.joinedAt, 'D')}` : 'Não está mais no servidor'}`,
+    ], kit.thumb(user?.displayAvatarURL?.({ size: 256 }) || T.asset('logo/kodafive-icone.png'))),
+    kit.sep(),
+    kit.texto([
+      ficha ? `🪪 **${ficha.nome_rp || '—'}** • passaporte \`${ficha.passaporte}\`${ficha.recrutador_id ? ` • recrutado por <@${ficha.recrutador_id}>` : ''}` : '🪪 Sem ficha aprovada registrada',
+      `🏅 **${xp.patente(x.nivel)}** • nível ${x.nivel} (${kit.num(x.xp)} XP)${x.posicao ? ` • #${x.posicao} no ranking` : ''}`,
+      `⏱️ **${duracao(Number(horas.s) * 1000)}** de serviço em 30 dias${horas.ultimo ? ` • último ponto ${ts(horas.ultimo, 'R')}` : ''}`,
+      `📦 **${kit.num(farm.q)}** itens entregues no ciclo atual`,
+    ].join('\n')),
+    kit.sep(),
+    kit.texto(`### ⚖️ Histórico • ${contagem('multa')} multas • ${contagem('advertencia')} advertências • ${contagem('suspensao')} suspensões\n` +
+      (cond.length ? cond.map(c => `${TIPOS[c.tipo]?.e || '•'} **#${c.id}** ${ts(c.data, 'd')} — ${c.motivo.slice(0, 80)}${c.tipo === 'multa' ? ` (${kit.num(c.valor)})` : ''}`).join('\n') : '-# Ficha limpa.')),
+    kit.sep(),
+    kit.linha(
+      kit.botao({ id: `tribunal:modal:multa:${uid}`, rotulo: 'Multar', emoji: { name: '💸' } }),
+      kit.botao({ id: `tribunal:modal:advertencia:${uid}`, rotulo: 'Advertir', emoji: { name: '⚠️' } }),
+      kit.botao({ id: `tribunal:modal:suspensao:${uid}`, rotulo: 'Suspender', estilo: 'perigo', emoji: { name: '⛓️' } }),
+      ativa ? kit.botao({ id: `tribunal:revogar:${ativa.id}`, rotulo: 'Revogar suspensão', estilo: 'sucesso', emoji: { name: '🔓' } }) : null,
+    ),
+  ]), { efemero: true });
+}
+
+async function painel(ctx) {
+  const cfg = await ctx.cfg();
+  const [stats, recentes] = await Promise.all([
+    db.rows("SELECT tipo, COUNT(*)::int AS n FROM conduta WHERE guild_id = $1 AND data > NOW() - INTERVAL '30 days' GROUP BY tipo", [ctx.gid]),
+    db.rows("SELECT id, tipo, user_id, data FROM conduta WHERE guild_id = $1 ORDER BY data DESC LIMIT 5", [ctx.gid]),
+  ]);
+  const n = (t) => stats.find(s => s.tipo === t)?.n || 0;
+  const ativas = await db.one("SELECT COUNT(*)::int AS n FROM conduta WHERE guild_id = $1 AND tipo = 'suspensao' AND ativa = true", [ctx.gid]);
+  return kit.msg(kit.painel('tribunal', [
+    ...kit.cabecalho('tribunal', 'Tribunal', 'Disciplina com registro, aviso por DM e suspensão que expira sozinha.'),
+    kit.sep(),
+    kit.texto([
+      kit.campo('Juízes (quem pode punir)', cfg.cargo_tribunal_id ? kit.cargo(cfg.cargo_tribunal_id) : '`só a administração`'),
+      kit.campo('Canal de registros', kit.canal(cfg.canal_log_tribunal_id)),
+      kit.campo('Cargo de suspenso', `${kit.cargo(cfg.cargo_suspenso_id)}\n-# Aplicado na suspensão e retirado sozinho no fim do prazo.`),
+    ].join('\n')),
+    kit.sep(),
+    kit.texto(`**Últimos 30 dias:** 💸 ${n('multa')} • ⚠️ ${n('advertencia')} • ⛓️ ${n('suspensao')}  |  🔒 **${ativas.n}** suspensões em andamento` +
+      (recentes.length ? `\n-# Recentes: ${recentes.map(r => `${TIPOS[r.tipo]?.e} <@${r.user_id}>`).join('  ')}` : '') +
+      '\n-# Dica: clique com o botão direito em um membro › **Apps** › Dossiê / Multar / Advertir / Suspender.'),
+    kit.sep(),
+    nav.seletorCargo('cargo_tribunal_id', 'tribunal', 'Cargo dos juízes', cfg.cargo_tribunal_id),
+    nav.seletorCanal('canal_log_tribunal_id', 'tribunal', 'Canal de registros do Tribunal', cfg.canal_log_tribunal_id),
+    nav.seletorCargo('cargo_suspenso_id', 'tribunal', 'Cargo aplicado ao suspenso', cfg.cargo_suspenso_id),
+    nav.voltar([kit.botao({ id: 'tribunal:buscar', rotulo: 'Abrir dossiê', estilo: 'primario', emoji: { name: '🗂️' } })]),
+  ]), { efemero: true });
+}
+
+const contexto = (nome, tipo) => ({
+  perm: 'tribunal', abreModal: tipo !== 'dossie',
+  dados: new ContextMenuCommandBuilder().setName(nome).setType(ApplicationCommandType.User).setContexts(InteractionContextType.Guild),
+  run: async (ctx) => {
+    const alvo = ctx.i.targetUser;
+    if (tipo === 'dossie') return ctx.responder(await dossie(ctx, alvo.id));
+    return ctx.modal(modalPunicao(tipo, alvo.id, ctx.i.targetMember?.displayName || alvo.username));
+  },
+});
+
+module.exports = {
+  nome: 'tribunal',
+  painel, dossie, TIPOS,
+  comandos: [contexto('Dossiê', 'dossie'), contexto('Aplicar Multa', 'multa'), contexto('Advertir', 'advertencia'), contexto('Suspender', 'suspensao')],
+  rotas: {
+    modal: {
+      perm: 'tribunal', abreModal: true,
+      run: async (ctx, [tipo, uid]) => {
+        const m = await dc.membro(ctx.guild, uid);
+        return ctx.modal(modalPunicao(tipo, uid, m?.displayName));
+      },
+    },
+    aplicar: { perm: 'tribunal', modo: 'reply', run: (ctx, [tipo, uid]) => aplicar(ctx, tipo, uid) },
+    revogar: {
+      perm: 'tribunal',
+      run: async (ctx, [id]) => {
+        const c = await db.one("UPDATE conduta SET ativa = false, encerrada_em = NOW(), revogada_por = $3 WHERE id = $1 AND guild_id = $2 AND ativa = true AND tipo = 'suspensao' RETURNING *", [+id, ctx.gid, ctx.uid]);
+        if (!c) return ctx.info('Esta suspensão já terminou.');
+        await encerrarSuspensao(ctx.client, c, { por: ctx.uid });
+        cfgRepo.auditar(ctx.gid, ctx.uid, 'tribunal.revogar', id);
+        return ctx.atualizar(await dossie(ctx, c.user_id));
+      },
+    },
+    buscar: {
+      run: (ctx) => ctx.atualizar(kit.msg(kit.painel('tribunal', [
+        kit.texto('## 🗂️ Abrir dossiê\nEscolha o membro para ver ficha, horas, farm e histórico disciplinar.'),
+        kit.linha(kit.menuUsuario({ id: 'tribunal:buscar_ok', placeholder: 'Membro' })),
+        nav.voltarModulo('tribunal'),
+      ]))),
+    },
+    buscar_ok: { perm: 'tribunal', run: async (ctx) => ctx.atualizar(await dossie(ctx, ctx.valores[0])) },
+  },
+  agendas: [{
+    nome: 'fim-suspensao', cada: 2,
+    run: async (client) => {
+      const vencidas = await db.rows("UPDATE conduta SET ativa = false, encerrada_em = NOW() WHERE tipo = 'suspensao' AND ativa = true AND expira_em IS NOT NULL AND expira_em <= NOW() RETURNING *");
+      await emLotes(vencidas.filter(c => client.guilds.cache.has(c.guild_id)), (c) => encerrarSuspensao(client, c));
+    },
+  }],
+};

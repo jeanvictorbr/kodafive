@@ -65,13 +65,14 @@ async function aplicar(ctx, tipo, uid) {
   const card = cardPunicao(c, alvo?.user, ctx.uid);
   if (cfg.canal_log_tribunal_id) dc.enviar(ctx.client, cfg.canal_log_tribunal_id, kit.msg(card));
   else avisos.push('Sem canal de registros do Tribunal configurado.');
-  const recebeu = alvo ? await dc.dm(alvo.user, kit.msg(kit.painel('tribunal', [
+  // DM em segundo plano: o juiz recebe a confirmação na hora
+  if (alvo) dc.dm(alvo.user, kit.msg(kit.painel('tribunal', [
     kit.texto(`## ${TIPOS[tipo].e} Você recebeu uma ${TIPOS[tipo].nome.toLowerCase()}\nFacção **${cfg.nome_faccao || ctx.guild.name}**`),
     ...card.components.slice(1),
-  ], { cor: TIPOS[tipo].cor }))) : false;
+  ], { cor: TIPOS[tipo].cor })));
   cfgRepo.auditar(ctx.gid, ctx.uid, `tribunal.${tipo}`, uid);
   return ctx.responder(kit.msg([
-    kit.painel('tribunal', [kit.texto(`✅ **${TIPOS[tipo].nome} #${c.id} registrada.** ${recebeu ? 'O membro foi avisado por DM.' : '-# O membro está com a DM fechada.'}${avisos.length ? `\n-# ⚠️ ${avisos.join('\n-# ⚠️ ')}` : ''}`)], { cor: 0x10B981 }),
+    kit.painel('tribunal', [kit.texto(`✅ **${TIPOS[tipo].nome} #${c.id} registrada.** ${alvo ? 'O membro está sendo avisado por DM.' : '-# O membro não está no servidor.'}${avisos.length ? `\n-# ⚠️ ${avisos.join('\n-# ⚠️ ')}` : ''}`)], { cor: 0x10B981 }),
   ], { efemero: true }));
 }
 

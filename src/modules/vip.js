@@ -9,13 +9,14 @@ const { ts } = require('../core/time');
 const { webhook } = require('../core/log');
 
 const BENEFICIOS = [
-  ['🎭', 'Identidade do bot', 'Nome, foto, banner e bio próprios: o bot com a cara da sua facção'],
+  ['🎭', 'Identidade do bot', 'Nome, foto, banner e bio só no seu servidor, e a assinatura de todos os painéis com o nome da sua facção'],
+  ['⬆️', 'Promoção automática', 'O bot sugere quem merece subir de cargo; a liderança aprova em 1 clique'],
   ['🧹', 'Expurgo automático', 'Aviso por DM e remoção de inativos, sem trabalho manual'],
-  ['💬', 'Respostas automáticas', 'Até 20 palavras-chave respondidas na hora'],
-  ['🤝', 'Diplomacia', 'Painel público de alianças e rivais'],
-  ['🗳️', 'Sugestões', 'Caixa de ideias com análise em tópico privado'],
-  ['📰', 'Boletim semanal', 'Relatório automático toda segunda-feira'],
-  ['🧬', 'Organograma vivo', 'Hierarquia da facção sempre atualizada'],
+  ['📰', 'Boletim semanal', 'Relatório completo da facção, toda segunda-feira, no canal escolhido'],
+  ['🧬', 'Organograma vivo', 'Hierarquia sempre atualizada, que se ajusta sozinha quando os cargos mudam'],
+  ['🤝', 'Diplomacia', 'Painel público de alianças e rivais da facção'],
+  ['🗳️', 'Sugestões', 'Caixa de ideias com análise da liderança em tópico privado'],
+  ['💬', 'Respostas automáticas', 'Até 20 palavras-chave respondidas na hora, em cartão'],
 ];
 
 function oferta() {

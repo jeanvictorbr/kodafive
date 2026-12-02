@@ -85,6 +85,7 @@ class Ctx {
   usuarioCampo(id) { try { return this.i.fields.getSelectedUsers(id)?.first() ?? null; } catch { return null; } }
   cargoCampo(id) { try { return this.i.fields.getSelectedRoles(id)?.first() ?? null; } catch { return null; } }
   arquivos(id) { try { return [...(this.i.fields.getUploadedFiles(id)?.values() ?? [])]; } catch { return []; } }
+  marcados(id) { try { return [...(this.i.fields.getCheckboxGroup(id) ?? [])]; } catch { return []; } }
   escolha(id) { try { return this.i.fields.getRadioGroup(id) ?? null; } catch { return null; } }
   // Valores de menu (select)
   get valores() { return this.i.values ?? []; }

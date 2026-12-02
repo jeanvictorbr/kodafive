@@ -1,5 +1,6 @@
 // Recrutamento: ficha pelo formulário novo do Discord, aprovação em um clique, ranking de recrutadores.
 const db = require('../core/db');
+const { ContextMenuCommandBuilder, ApplicationCommandType, InteractionContextType } = require('discord.js');
 const kit = require('../ui/kit');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
@@ -99,6 +100,14 @@ async function painelPublico(guild, cfg, naRede = false, { semImagem = false } =
   return png ? { ...msg, files: [{ attachment: png, name: 'alistamento.jpg' }] } : msg;
 }
 
+// itens do formulário de ficha (grupo de caixas de seleção)
+const PERFIL = [
+  { valor: 'antes', rotulo: 'Já fiz parte de outra facção' },
+  { valor: 'lideranca', rotulo: 'Já tive cargo de liderança' },
+  { valor: 'mic', rotulo: 'Jogo com microfone' },
+  { valor: 'noite', rotulo: 'Jogo mais à noite' },
+];
+
 function fichaCard(f, user, { decisao, alertaRede } = {}) {
   const r = f.respostas || {};
   const cor = f.status === 'aprovado' ? 0x10B981 : f.status === 'reprovado' ? 0xEF4444 : T.MODULOS.rh.cor;
@@ -114,6 +123,7 @@ function fichaCard(f, user, { decisao, alertaRede } = {}) {
       kit.campo('Passaporte / ID', `\`${f.passaporte}\``),
       kit.campo('Recrutado por', f.recrutador_id ? `<@${f.recrutador_id}>` : 'Ninguém indicado'),
       r.faccao_antes ? kit.campo('Já fez parte de facção', r.faccao_antes === 'sim' ? 'Sim' : 'Não') : null,
+      r.perfil?.length ? kit.campo('Perfil', r.perfil.map(v => PERFIL.find(p => p.valor === v)?.rotulo).filter(Boolean).join(' • ')) : null,
       kit.campo('Experiência', f.experiencia.slice(0, 900)),
     ].filter(Boolean).join('\n')),
     alertaRede ? kit.sep() : null,
@@ -163,6 +173,17 @@ const modalReprovar = (id) => kit.modal({ id: `rh:reprovar_ok:${id}`, titulo: 'R
 module.exports = {
   nome: 'rh',
   painel, painelPublico, fichaCard,
+  // clique direito no membro: a ficha mais recente dele (aprovada, reprovada ou pendente)
+  comandos: [{
+    perm: 'rh',
+    dados: new ContextMenuCommandBuilder().setName('Ver ficha').setType(ApplicationCommandType.User).setContexts(InteractionContextType.Guild),
+    run: async (ctx) => {
+      const alvo = ctx.i.targetUser;
+      const f = await db.one('SELECT * FROM recrutamento WHERE guild_id = $1 AND user_id = $2 ORDER BY id DESC LIMIT 1', [ctx.gid, alvo.id]);
+      if (!f) return ctx.info(`${alvo.username} ainda não enviou ficha de recrutamento.`);
+      return ctx.responder(fichaCard(f, alvo));
+    },
+  }],
   legado: [
     [/^btn_abrir_modal_novato$/, 'rh:abrir'],
     [/^btn_aprovar_(\d+)$/, (m) => `rh:aprovar_u:${m[1]}`],
@@ -180,7 +201,7 @@ module.exports = {
           kit.campoTexto({ id: 'passaporte', rotulo: 'Passaporte / ID na cidade', max: 20, placeholder: 'Ex.: 4521' }),
           kit.campoTexto({ id: 'exp', rotulo: 'Sua experiência no RP', longo: true, min: 10, max: 900, placeholder: 'Conte em poucas linhas onde já jogou e o que sabe fazer.' }),
           kit.campoUsuario({ id: 'recrutador', rotulo: 'Quem te recrutou?', descricao: 'Opcional. Escolha quem te indicou.', obrigatorio: false }),
-          kit.campoEscolha({ id: 'antes', rotulo: 'Já fez parte de outra facção?', opcoes: [{ valor: 'sim', rotulo: 'Sim' }, { valor: 'nao', rotulo: 'Não' }] }),
+          kit.campoMarcar({ id: 'perfil', rotulo: 'Marque o que combina com você', descricao: 'Opcional.', opcoes: PERFIL }),
         ] }));
       },
     },
@@ -191,9 +212,10 @@ module.exports = {
         const ja = await db.one("SELECT id FROM recrutamento WHERE guild_id = $1 AND user_id = $2 AND status = 'pendente'", [ctx.gid, ctx.uid]);
         if (ja) return ctx.info(`Você já tem uma ficha em análise (#${ja.id}). Aguarde a resposta da equipe.`);
         const rec = ctx.usuarioCampo('recrutador');
+        const perfil = ctx.marcados('perfil').filter(v => PERFIL.some(p => p.valor === v));
         const f = await db.one(`INSERT INTO recrutamento (guild_id, user_id, passaporte, experiencia, nome_rp, recrutador_id, status, respostas)
           VALUES ($1,$2,$3,$4,$5,$6,'pendente',$7) RETURNING *`,
-        [ctx.gid, ctx.uid, ctx.campo('passaporte'), ctx.campo('exp'), ctx.campo('nome'), rec && rec.id !== ctx.uid && !rec.bot ? rec.id : null, JSON.stringify({ faccao_antes: ctx.escolha('antes') })]);
+        [ctx.gid, ctx.uid, ctx.campo('passaporte'), ctx.campo('exp'), ctx.campo('nome'), rec && rec.id !== ctx.uid && !rec.bot ? rec.id : null, JSON.stringify({ faccao_antes: perfil.includes('antes') ? 'sim' : 'nao', perfil })]);
         const enviada = await dc.enviar(ctx.client, cfg.canal_rh_id, fichaCard(f, ctx.i.user, { alertaRede: await rede.alertaPara(ctx.gid, ctx.uid) }));
         if (!enviada) {
           await db.query('DELETE FROM recrutamento WHERE id = $1', [f.id]);

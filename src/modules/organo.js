@@ -45,7 +45,8 @@ function atualizar(client, gid, atraso = 30_000) {
 async function painel(ctx) {
   const cfg = await ctx.cfg();
   const ids = cargosDe(cfg);
-  const ocupantes = ids.reduce((a, id) => a + (ctx.guild?.roles?.cache?.get(id)?.members?.size || 0), 0);
+  const contagem = await dc.contagemCargos(ctx.guild);
+  const ocupantes = ids.reduce((a, id) => a + (contagem?.[id] ?? ctx.guild?.roles?.cache?.get(id)?.members?.size ?? 0), 0);
   const t = await topoVivo(ctx.guild, 'organo', {
     titulo: 'Organograma', sub: 'Escolha os cargos da hierarquia. O painel público lista quem ocupa cada posto e se atualiza sozinho.',
     kpis: [

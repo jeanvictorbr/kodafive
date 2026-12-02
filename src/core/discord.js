@@ -1,6 +1,7 @@
 // Atalhos seguros para a API do Discord (nunca derrubam o bot).
 const { log } = require('./log');
 const { personalizar } = require('../ui/marca');
+const { criarCache } = require('./cache');
 const L = log('discord');
 
 async function canal(client, id) {
@@ -45,4 +46,11 @@ async function todosMembros(guild) {
   try { return await guild.members.fetch({ time: 60_000 }); } catch { return guild.members.cache; }
 }
 
-module.exports = { canal, membro, enviar, dm, publicarOuEditar, todosMembros };
+// Quantos membros tem cada cargo, numa chamada só (endpoint do Discord, dez/2025). Sem rede, devolve null.
+const contagens = criarCache({ ttl: 60_000, max: 2000 });
+async function contagemCargos(guild) {
+  if (!guild?.id) return null;
+  return contagens.obter(guild.id, async () => guild.client?.rest?.get(`/guilds/${guild.id}/roles/member-counts`).catch(() => null) ?? null);
+}
+
+module.exports = { contagemCargos, canal, membro, enviar, dm, publicarOuEditar, todosMembros };

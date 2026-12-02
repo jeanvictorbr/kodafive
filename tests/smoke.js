@@ -155,6 +155,7 @@ function interacao({ tipo, id, valores = [], campos = {}, comando, uid = 'u1', a
       getSelectedRoles: () => null,
       getUploadedFiles: (k) => (campos[k] ? new Map(campos[k].map((a, n) => [String(n), a])) : null),
       getRadioGroup: (k) => campos[k] ?? null,
+      getCheckboxGroup: (k) => campos[k] ?? [],
     },
   };
   return i;
@@ -229,15 +230,15 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
 
   // RH
   await clicar('rh:abrir', { tipo: 'botao', id: 'rh:abrir', uid: 'u2', msg: {} });
-  await clicar('rh:enviar', { tipo: 'modal', id: 'rh:enviar', uid: 'u2', campos: { nome: 'Tony', passaporte: '4521', exp: 'Joguei 2 anos em facção', recrutador: 'u1', antes: 'sim' } });
-  i = await clicar('rh:enviar duplicada', { tipo: 'modal', id: 'rh:enviar', uid: 'u2', campos: { nome: 'Tony', passaporte: '4521', exp: 'Joguei 2 anos em facção', antes: 'nao' } });
+  await clicar('rh:enviar', { tipo: 'modal', id: 'rh:enviar', uid: 'u2', campos: { nome: 'Tony', passaporte: '4521', exp: 'Joguei 2 anos em facção', recrutador: 'u1', perfil: ['antes', 'mic'] } });
+  i = await clicar('rh:enviar duplicada', { tipo: 'modal', id: 'rh:enviar', uid: 'u2', campos: { nome: 'Tony', passaporte: '4521', exp: 'Joguei 2 anos em facção', perfil: [] } });
   assert(texto(i).includes('já tem uma ficha'), 'ficha duplicada passou');
   const ficha = await db.one("SELECT id FROM recrutamento WHERE user_id = 'u2'");
   await clicar('rh:aprovar', { tipo: 'botao', id: `rh:aprovar:${ficha.id}`, msg: {} });
   assert.equal(membros.get('u2').nickname, 'Tony | 4521');
   i = await clicar('rh:aprovar de novo', { tipo: 'botao', id: `rh:aprovar:${ficha.id}`, msg: {} });
   assert(texto(i).includes('já foi analisada'));
-  await clicar('rh:enviar u3', { tipo: 'modal', id: 'rh:enviar', uid: 'u3', campos: { nome: 'Zé', passaporte: '9', exp: 'Sem experiência nenhuma', antes: 'nao' } });
+  await clicar('rh:enviar u3', { tipo: 'modal', id: 'rh:enviar', uid: 'u3', campos: { nome: 'Zé', passaporte: '9', exp: 'Sem experiência nenhuma', perfil: [] } });
   await clicar('btn_reprovar_u3 (legado)', { tipo: 'botao', id: 'btn_reprovar_u3'.replace('u3', 'u3'), msg: {} });
   const f3 = await db.one("SELECT id FROM recrutamento WHERE user_id = 'u3'");
   await clicar('rh:reprovar', { tipo: 'botao', id: `rh:reprovar:${f3.id}`, msg: {} });
@@ -406,6 +407,24 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   assert(texto(i).includes('Permissões do bot') && texto(i).includes('Banir membros') && texto(i).includes('falta'), 'painel de permissões não apontou o que falta');
   assert(JSON.stringify(require('../src/ui/kit').campoArquivo({ id: 'x', rotulo: 'y', tipos: 'image' })).includes('"file_types":["image"]'), 'campoArquivo sem file_types');
   delete guild.channels; guild.members.me.permissions = undefined; guild.members.me.roles = undefined;
+  // Ideia 5: caixas de seleção na ficha (perfil gravado) | 6: contagem por cargo | 8/11: Ver ficha e busca de mensagens
+  const fichaPerfil = await db.one("SELECT respostas FROM recrutamento WHERE guild_id = 'g1' AND user_id = 'u2' ORDER BY id LIMIT 1");
+  assert(fichaPerfil?.respostas?.faccao_antes === 'sim' && fichaPerfil.respostas.perfil?.includes('mic'), 'ficha não gravou as caixas marcadas');
+  assert(JSON.stringify(require('../src/ui/kit').campoMarcar({ id: 'p', rotulo: 'x', opcoes: [{ valor: 'a', rotulo: 'A' }] })).includes('"type":22'), 'campoMarcar fora do padrão');
+  client.rest = { get: async (rota) => {
+    if (rota.endsWith('/roles/member-counts')) return { r1: 1, r2: 3 };
+    if (rota.endsWith('/messages/search')) return { total_results: 1, messages: [[{ id: 'm1', channel_id: 'c1', author: { id: 'u2' }, content: 'quem quer farmar?', timestamp: new Date().toISOString() }]] };
+    throw new Error('rota inesperada ' + rota);
+  } };
+  guild.client = client;
+  assert.deepEqual(await require('../src/core/discord').contagemCargos({ id: 'g-novo', client }), { r1: 1, r2: 3 });
+  i = await clicar('Últimas mensagens', { tipo: 'contexto', comando: 'Últimas mensagens', alvo: 'u2' });
+  assert(texto(i).includes('quem quer farmar?') && texto(i).includes('channels/g1/c1/m1'), 'busca de mensagens não listou o resultado');
+  i = await clicar('Últimas mensagens por não-liderança', { tipo: 'contexto', comando: 'Últimas mensagens', alvo: 'u1', uid: 'u2' });
+  assert(texto(i).includes('Acesso restrito'), 'busca aberta para membro comum');
+  i = await clicar('Ver ficha', { tipo: 'contexto', comando: 'Ver ficha', alvo: 'u2' });
+  assert(texto(i).includes('Ficha #') && texto(i).includes('Jogo com microfone'), 'Ver ficha não mostrou a ficha com o perfil');
+  delete client.rest; delete guild.client;
   i = await clicar('identidade por não-admin', { tipo: 'botao', id: 'identidade:editar', uid: 'u2', msg: {} });
   assert(texto(i).includes('Acesso restrito'), 'identidade aberta para não-admin');
   await clicar('aliancas:nova_ok', { tipo: 'modal', id: 'aliancas:nova_ok:alianca', campos: { nome: 'Os Bravos', desc: 'Parceiros desde 2025', icone: '' }, msg: {} });
@@ -474,7 +493,7 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   const antes = enviados.length;
   await rede.eventos.guildMemberAdd(membros.get('u3'));
   assert(enviados.slice(antes).some(e => e.id === 'c-rede' && JSON.stringify(e.p).includes('Alerta da Rede')), 'alerta de entrada não enviado');
-  await clicar('rh:enviar registrado', { tipo: 'modal', id: 'rh:enviar', uid: 'u3', campos: { nome: 'Zé', passaporte: '9', exp: 'Quero voltar pra facção', antes: 'sim' } });
+  await clicar('rh:enviar registrado', { tipo: 'modal', id: 'rh:enviar', uid: 'u3', campos: { nome: 'Zé', passaporte: '9', exp: 'Quero voltar pra facção', perfil: ['antes'] } });
   assert(JSON.stringify(enviados.filter(e => e.id === 'c-rh').pop().p).includes('Candidato registrado'), 'ficha sem alerta da rede');
   i = await clicar('dossiê com alerta', { tipo: 'botao', id: 'tribunal:dossie:u3', msg: {} });
   assert(texto(i).includes('Alerta da Rede') && texto(i).includes('expulsões'));

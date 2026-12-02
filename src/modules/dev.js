@@ -51,6 +51,7 @@ async function inicio(ctx) {
       kit.botao({ id: 'dev:importar', rotulo: 'Importar backup', emoji: { name: '📥' } }),
       kit.botao({ id: 'rede:dev', rotulo: rede.pendentes ? `Rede (${rede.pendentes} contestações)` : 'Rede', estilo: rede.pendentes ? 'primario' : 'secundario', emoji: 'rede' }),
       kit.botao({ id: 'lab:inicio', rotulo: 'Laboratório', emoji: { name: '🧪' } }),
+      kit.botao({ id: 'divulgar:inicio', rotulo: 'Divulgação', estilo: 'primario', emoji: { name: '📣' } }),
     ),
   ]), { efemero: true });
 }

@@ -9,6 +9,8 @@ const env = {
   databaseUrl: process.env.DATABASE_URL || '',
   devIds: new Set([...lista(process.env.DEV_IDS), ...lista(process.env.DEV_ID)]),
   webhookLogs: process.env.WEBHOOK_LOGS || '',
+  inviteUrl: process.env.INVITE_URL || '',
+  comunidadeUrl: process.env.COMMUNITY_INVITE_URL || '',
   testGuildId: process.env.TEST_GUILD_ID || '',
   assetBase: (process.env.ASSET_BASE_URL || 'https://raw.githubusercontent.com/jeanvictorbr/kodafive/main/assets').replace(/\/$/, ''),
   logLevel: process.env.LOG_LEVEL || 'info',

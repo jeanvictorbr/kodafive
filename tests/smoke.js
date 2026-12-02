@@ -616,6 +616,22 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   i = await clicar('lab por não-dev', { tipo: 'botao', id: 'lab:tudo', uid: 'u2', msg: {} });
   assert(texto(i).includes('Acesso restrito'), 'lab aberto para não-dev');
   console.log('✔ laboratório');
+  // Divulgação: prévia, envio no canal atual, envio em outro canal e bloqueio para não-dev
+  i = await clicar('/divulgar', { tipo: 'comando', comando: 'divulgar' });
+  assert(texto(i).includes('Adicionar grátis ao meu servidor') && texto(i).includes('oauth2/authorize'), '/divulgar sem botão de convite');
+  assert(i.resp.some(([, p]) => p.files?.some(f => f.name === 'kodafive-divulga.jpg')), '/divulgar sem a arte anexada');
+  let antesDiv = enviados.length;
+  i = await clicar('divulgar:aqui', { tipo: 'botao', id: 'divulgar:aqui', msg: {} });
+  const postDiv = enviados.slice(antesDiv).find(e => e.id === 'c-atual');
+  assert(postDiv && postDiv.p.files?.length === 1 && JSON.stringify(postDiv.p.components).includes('client_id=') && JSON.stringify(postDiv.p.components).includes('"style":5'), 'divulgar:aqui não postou o card com link');
+  assert(JSON.stringify(postDiv.p.allowed_mentions) === '{"parse":[]}', 'divulgação pode mencionar');
+  assert(texto(i).includes('Enviado em'), 'divulgar:aqui não confirmou');
+  antesDiv = enviados.length;
+  await clicar('divulgar:canal', { tipo: 'menu', id: 'divulgar:canal', valores: ['c-pub'], msg: {} });
+  assert(enviados.slice(antesDiv).some(e => e.id === 'c-pub'), 'divulgar:canal não postou no canal escolhido');
+  i = await clicar('divulgar por não-dev', { tipo: 'botao', id: 'divulgar:aqui', uid: 'u2', msg: {} });
+  assert(texto(i).includes('Acesso restrito'), 'divulgação aberta para não-dev');
+  console.log('✔ divulgação');
   await clicar('/kodafive final', { tipo: 'comando', comando: 'kodafive' });
   await clicar('painel desatualizado', { tipo: 'botao', id: 'btn_que_nao_existe', msg: {} });
 

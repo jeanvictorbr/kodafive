@@ -152,6 +152,10 @@ const TESTES = {
     e: '📰', nome: 'Boletim: semana real', desc: 'Boletim completo com os números de verdade deste servidor', pesado: true,
     run: async (ctx) => require('./boletim').completo(ctx.guild, await require('../repo/config').obter(ctx.gid)),
   },
+  divulgacao: {
+    e: '📣', nome: 'Divulgação: card "adicione grátis"', desc: 'A arte com o botão de convite do bot', pesado: true,
+    run: (ctx) => require('./divulgar').card(ctx.client),
+  },
   boletim_cards: {
     e: '🖼️', nome: 'Boletim: cards de exemplo', desc: 'Feed e story com uma semana cheia (dados de exemplo)', pesado: true,
     run: async (ctx) => {

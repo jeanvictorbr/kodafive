@@ -113,9 +113,21 @@ const TESTES = {
       return kit.msg(kit.painel('xp', [
         kit.secao([`## ${ctx.i.member?.displayName || ctx.i.user.username}`, '-# trecho do /perfil'], kit.thumb(ctx.i.user.displayAvatarURL?.({ size: 256 }) || T.asset('logo/kodafive-icone.png'))),
         kit.sep(),
-        kit.texto(`### ${T.e('promocao')} Próxima promoção: <@&${cargosExemplo(ctx.guild).para}>\n${kit.barra(Math.round(av.pct * 100), 100, 14)}\n${require('./promocao').linhasAvaliacao(av)}`),
+        kit.texto(`### ${T.e('promocao')} Rumo a <@&${cargosExemplo(ctx.guild).para}>\n${kit.barraViva(av.pct, { cor: 'v' })}\n-# ${require('./promocao').oQueFalta(av)}`),
       ]));
     },
+  },
+  ponto_vivo: {
+    e: '⏱️', nome: 'Bate-Ponto ao vivo', desc: 'Painel público com a imagem ao vivo deste servidor', pesado: true,
+    run: async (ctx) => require('./ponto').painelPublico(ctx.guild, await require('../repo/config').obter(ctx.gid)),
+  },
+  perfil_cartao: {
+    e: '🪪', nome: '/perfil: cartão de jogador', desc: 'Seu /perfil com anel de nível, conquistas e abas', pesado: true,
+    run: async (ctx) => require('./xp').cartao(ctx.gid, ctx.uid, ctx.i.user, await require('../repo/config').obter(ctx.gid), ctx.guild),
+  },
+  promo_escada: {
+    e: '🪜', nome: 'Promoção: escada da facção', desc: 'Painel da liderança com a escada (usa as regras deste servidor)', pesado: true,
+    run: (ctx) => require('./promocao').painel(ctx, 'escada'),
   },
   boletim_real: {
     e: '📰', nome: 'Boletim: semana real', desc: 'Boletim completo com os números de verdade deste servidor', pesado: true,

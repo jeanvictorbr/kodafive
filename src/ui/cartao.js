@@ -371,4 +371,7 @@ async function gerar(d) {
   return { feed, story, cor };
 }
 
-module.exports = { gerar, corDominante, limpo };
+// Peças reaproveitadas pelos painéis em imagem (src/ui/paineis.js)
+const pecas = { motor, baixarImagem, rgba, limpo, fonte, caber, espacado, retangulo, painelVidro, avatar, fundo, ASSETS };
+
+module.exports = { gerar, corDominante, limpo, pecas };

@@ -247,6 +247,19 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   await clicar('ponto:forcar_ok', { tipo: 'menu', id: 'ponto:forcar_ok', valores: ['u1'], msg: {} });
   await clicar('ponto:ranking', { tipo: 'botao', id: 'ponto:ranking:30', msg: {} });
   await clicar('ponto:max', { tipo: 'menu', id: 'ponto:max', valores: ['8'], msg: {} });
+  // painel ao vivo: imagem anexada + resumo; ranking público
+  let pp = enviados.filter(e => e.id === 'c-pp').pop()?.p;
+  assert(pp?.files?.[0]?.name === 'ponto.png' && Buffer.isBuffer(pp.files[0].attachment), 'painel do ponto sem imagem ao vivo');
+  assert(JSON.stringify(pp.components).includes('attachment://ponto.png'), 'painel do ponto não mostra a imagem');
+  i = await clicar('ponto:top', { tipo: 'botao', id: 'ponto:top', uid: 'u2', msg: {} });
+  assert(texto(i).includes('Ranking de horas'), 'ranking público do ponto não abriu');
+  // sem espaço na fila de desenho: o painel sai em texto, sem erro
+  const paineisUI = require('../src/ui/paineis');
+  paineisUI.FILA.max = 0;
+  await clicar('ponto:publicar_ok sem imagem', { tipo: 'menu', id: 'ponto:publicar_ok', valores: ['c-pp2'], msg: {} });
+  pp = enviados.filter(e => e.id === 'c-pp2').pop()?.p;
+  assert(pp && !pp.files && JSON.stringify(pp.components).includes('Em serviço agora'), 'painel do ponto não caiu para texto');
+  paineisUI.FILA.max = 40;
 
   // Farm
   await clicar('farm:nova_ok', { tipo: 'modal', id: 'farm:nova_ok', campos: { item: 'Pó de ferro', qtd: '500' }, msg: {} });
@@ -477,7 +490,15 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   i = await clicar('promocao:promover 2x', { tipo: 'botao', id: `promocao:promover:${sug1.id}`, msg: {} });
   assert(texto(i).includes('já foi decidida'));
   i = await clicar('/perfil com progresso', { tipo: 'comando', comando: 'perfil', uid: 'u2' });
-  assert(texto(i).includes('Próxima promoção'), '/perfil sem progresso da promoção');
+  assert(texto(i).includes('Rumo a'), '/perfil sem progresso da promoção');
+  assert(i.resp.some(([, p]) => p?.files?.[0]?.name === 'perfil.png'), '/perfil sem cartão em imagem');
+  for (const aba of ['conquistas', 'historico', 'ranking', 'perfil', 'inexistente']) {
+    i = await clicar(`xp:aba ${aba}`, { tipo: 'botao', id: `xp:aba:u2:${aba}`, msg: {} });
+    const p = i.resp[i.resp.length - 1][1];
+    assert(aba === 'perfil' || aba === 'inexistente' ? p.files?.length === 1 : (Array.isArray(p.attachments) && !p.files), `aba ${aba} com anexos errados`);
+  }
+  i = await clicar('xp:aba membro sumido', { tipo: 'botao', id: 'xp:aba:u999:perfil', msg: {} });
+  assert(texto(i).includes('Não encontrei'), 'aba de membro inexistente não avisou');
   i = await clicar('dossiê com promoções', { tipo: 'botao', id: 'tribunal:dossie:u1', msg: {} });
   assert(texto(i).includes('Promoções'));
   await clicar('promocao:editar', { tipo: 'botao', id: `promocao:editar:${regra.id}`, msg: {} });
@@ -500,7 +521,31 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   await clicar('promocao:verificar após recusa', { tipo: 'botao', id: 'promocao:verificar', msg: {} });
   await promo.eventos.guildMemberRemove({ id: 'u2', guild, client });
   assert(!(await db.one("SELECT 1 AS x FROM promo_sugestoes WHERE user_id = 'u2' AND status = 'pendente'")), 'sugestão de quem saiu continuou pendente');
+  // abas do painel: escada em imagem, regras, quase lá, histórico, pendentes
+  i = await clicar('promocao:aba escada', { tipo: 'botao', id: 'promocao:aba:escada', msg: {} });
+  assert(i.resp.some(([, p]) => p?.files?.[0]?.name === 'escada.png'), 'escada sem imagem');
+  for (const aba of ['regras', 'quase', 'historico', 'xyz']) {
+    i = await clicar(`promocao:aba ${aba}`, { tipo: 'botao', id: `promocao:aba:${aba}`, msg: {} });
+    const p = i.resp[i.resp.length - 1][1];
+    assert(aba === 'xyz' ? p.files?.length === 1 : Array.isArray(p.attachments) && !p.files, `aba ${aba} com anexos errados`);
+  }
+  i = await clicar('promocao:pendentes', { tipo: 'botao', id: 'promocao:pendentes', msg: {} });
+  assert(texto(i).includes('Prontos para subir'), 'lista de pendentes não abriu');
+  i = await clicar('promocao:aba por não-admin', { tipo: 'botao', id: 'promocao:aba:escada', uid: 'u2', msg: {} });
+  assert(texto(i).includes('Acesso restrito'), 'painel da promoção aberto para membro comum');
+  // imagem indisponível: escada em texto e /perfil em texto, sem erro
+  paineisUI.FILA.max = 0;
+  await db.query("INSERT INTO promo_sugestoes (guild_id, user_id, regra_id, cargo_de_id, cargo_para_id, metricas) VALUES ('g1','u3',$1,'r2','r4','{}') ON CONFLICT DO NOTHING", [regra.id]).catch(() => null);
+  i = await clicar('promocao:verificar sem imagem', { tipo: 'botao', id: 'promocao:verificar', msg: {} });
+  i = await clicar('promocao:aba escada sem imagem', { tipo: 'botao', id: 'promocao:aba:escada', msg: {} });
+  const ultima = i.resp[i.resp.length - 1][1];
+  assert(!ultima.files && JSON.stringify(ultima.components).includes('membros'), 'escada não caiu para texto');
+  i = await clicar('/perfil sem imagem', { tipo: 'comando', comando: 'perfil', uid: 'u3' });
+  assert(!i.resp.some(([, p]) => p?.files?.length) && texto(i).includes('XP acumulado'), '/perfil não caiu para texto');
+  paineisUI.FILA.max = 40;
   await clicar('promocao:remover', { tipo: 'botao', id: `promocao:remover:${regra.id}`, msg: {} });
+  i = await clicar('promocao:aba sem regras', { tipo: 'botao', id: 'promocao:aba:escada', msg: {} });
+  assert(texto(i).includes('Comece pela primeira regra'), 'estado vazio da promoção não apareceu');
   console.log('✔ promoção automática');
 
   // Premium e dev

@@ -37,6 +37,7 @@ async function inicio(ctx) {
       `🧠 ${Math.round(mem.rss / 1048576)} MB de RAM • 📶 ${c.ws.ping} ms • ⏱️ ${duracao(process.uptime() * 1000)} no ar`,
       `🎁 Modo gratuito: ${gratis === 'true' ? '**ligado** (Premium liberado para todos)' : 'desligado'}`,
       `🌐 Rede: **${rede.faccoes}** facções${rede.pendentes ? ` • 📝 **${rede.pendentes}** contestações esperando você` : ''}`,
+      (() => { const r = require('../ui/paineis').estado(); return `🖼️ Imagens: **${kit.num(r.feitos)}** feitas • ${r.naFila} na fila${r.recusados || r.falhas ? ` • ⚠️ ${r.recusados} saíram em texto, ${r.falhas} falhas` : ''}`; })(),
     ].join('\n')),
     kit.sep(),
     kit.linha(

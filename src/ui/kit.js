@@ -74,6 +74,17 @@ function barra(atual, total, tam = 12) {
   const cheio = Math.round(pct * tam);
   return `${'▰'.repeat(cheio)}${'▱'.repeat(tam - cheio)} **${Math.round(pct * 100)}%**`;
 }
+// Barra em degradê feita de emojis do app (cada pedaço é um emoji quadrado). cor: v (lima), r (roxo), g (verde).
+// Se os emojis ainda não subiram, cai na barra em texto: nunca quebra.
+function barraViva(pct, { tam = 10, cor = 'v' } = {}) {
+  const p = Math.max(0, Math.min(1, Number(pct) || 0));
+  const cheio = p > 0 && p < 1 ? Math.min(tam - 1, Math.max(1, Math.round(p * tam))) : Math.round(p * tam);
+  const nomes = Array.from({ length: tam }, (_, i) => `bar_${i < cheio ? cor : 'o'}${i === 0 ? 'i' : i === tam - 1 ? 'f' : 'm'}`);
+  if (!nomes.every(n => T.emojisApp.has(n))) return barra(Math.round(p * 100), 100, tam);
+  return `${nomes.map(n => T.e(n)).join('')} **${Math.round(p * 100)}%**`;
+}
+// Selo de status colorido (verde, amarelo, vermelho)
+const selo = (tipo) => T.e(`dot_${tipo}`);
 const num = (n) => Number(n || 0).toLocaleString('pt-BR');
 const medalha = (i) => ['🥇', '🥈', '🥉'][i] || `\`${String(i + 1).padStart(2, '0')}\``;
 
@@ -125,6 +136,6 @@ const campoEscolha = ({ id, rotulo, descricao, opcoes, obrigatorio = true }) =>
 
 module.exports = {
   FLAG_V2, FLAG_EFEMERO, texto, sep, thumb, galeria, secao, linha, botao, menu, menuUsuario, menuCargo, menuCanal,
-  painel, cabecalho, rodape, campo, status, canal, cargo, membro, barra, num, medalha, msg, aviso,
+  painel, cabecalho, rodape, campo, status, canal, cargo, membro, barra, barraViva, selo, num, medalha, msg, aviso,
   modal, campoTexto, campoLista, campoUsuario, campoCargo, campoArquivo, campoEscolha,
 };

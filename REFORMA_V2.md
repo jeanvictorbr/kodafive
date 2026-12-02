@@ -320,3 +320,42 @@ Peças em `assets/`:
 1. Na Discloud, atualizar o app pelo GitHub (ou enviar o zip). As migrações 003 e 004 rodam sozinhas na largada.
 2. Conferir no /dev se a RAM ficou abaixo de 200 MB depois do primeiro boletim em imagem.
 3. Política de privacidade do bot: acrescentar uma linha sobre a Rede KodaFive (registro de ID + motivo por 90 dias, com contestação).
+
+## 02/12/2026: Interfaces v3 (painéis em imagem + linguagem visual nova)
+
+Prévia aprovada: `design/previa-v3.html` e `design/previa/*.png`.
+
+### O que mudou
+- **Bate-Ponto (painel público):**
+  - quadro ao vivo em imagem com até 8 pessoas em serviço (foto, tempo de cada uma), "hoje" contra ontem no mesmo horário e gráfico das horas dos 7 dias;
+  - embaixo, uma linha com o total da semana contra a anterior e quem lidera;
+  - botões novos: "Entrar em serviço", "Sair", "Minhas horas" e **"Ranking"** (público, mostra a sua posição).
+- **/perfil:** virou um **cartão de jogador**:
+  - anel de nível, patente, 3 números e conquistas;
+  - **abas** Perfil, Conquistas, Histórico e Ranking;
+  - "Rumo a @cargo" com **barra viva em degradê** (emojis do app);
+  - selos coloridos e uma frase dizendo o que falta.
+  - O histórico de outro membro mostra ponto, farm e promoções, nunca punições.
+- **Conquistas automáticas** (ninguém configura): 🔥 dias seguidos de ponto, 📦 top 3 farm da semana, ⏱️ 40 h no mês, 🏅 top 3 de XP, ⚖️ ficha limpa (30 dias sem punição), 🎖️ veterano (6 meses).
+- **Promoção (painel da liderança):** abre na **escada da facção** em imagem: cargos em ordem de hierarquia, membros em cada um, fotos de quem já bateu as metas e quem está quase lá.
+  - Abas: Escada, Regras (ajustes), Quase lá e Histórico de decisões.
+  - **"Revisar os N prontos"** lista os pendentes com botão que leva direto ao card de cada um.
+  - Sem regras, mostra um estado vazio com "Criar primeira regra".
+  - Avisa se falta canal ou se está desligado.
+- **Laboratório:** ganhou os 3 painéis novos (Bate-Ponto ao vivo, cartão do /perfil, escada).
+- **/dev:** linha "🖼️ Imagens" com o número feito, a fila e quantas saíram em texto.
+
+### Robustez (centenas de servidores)
+- `src/ui/paineis.js`:
+  - **fila global** com 2 desenhos por vez, fila máxima de 40 e 12 s de limite por desenho;
+  - pedidos iguais em andamento são juntados;
+  - prioridade para quem está esperando (/perfil, painel aberto) sobre o painel ao vivo;
+  - avatares em cache de 150 por 30 min, baixados só do CDN do Discord.
+- **Qualquer falha na imagem vira a versão em texto**: o painel nunca quebra. Os testes forçam isso nos 3 painéis.
+- O painel ao vivo do ponto, com a fila cheia, **espera e tenta de novo** (3 vezes, de 10 em 10 s) antes de sair em texto. Cada atualização fica protegida por try/catch.
+- Teste de carga: **300 servidores ao mesmo tempo**, zero falhas, pico de **129 MB**, o excedente saiu em texto.
+- Edição de mensagem: os anexos antigos saem quando a tela nova não usa nenhuma imagem anexada. O card do farm com print, editado ao invalidar, **mantém** o print (`trocaDeAnexos` em `ctx.js` e `publicarOuEditar`).
+- Dias do gráfico agrupados no Node pelo horário de Brasília. Não depende do fuso do banco.
+- Escada guardada 60 s por servidor e apagada a cada decisão ou mudança de regra.
+- Emojis novos: `bar_[v|r|g|o][i|m|f]` e `dot_verde/amarelo/vermelho`, gerados por `design/emoji-barra.js` e enviados sozinhos na largada. Sem eles, a barra cai para a versão em texto.
+- `npm test`: **241 interações**, nenhum problema.

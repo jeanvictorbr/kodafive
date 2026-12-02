@@ -29,7 +29,7 @@ async function publicarOuEditar(client, canalId, msgId, payload) {
   if (msgId) {
     const m = await c.messages.fetch(msgId).catch(() => null);
     if (m) {
-      const editada = await m.edit({ content: null, embeds: [], ...payload }).catch(() => null);
+      const editada = await m.edit({ content: null, embeds: [], ...(payload.files?.length || !JSON.stringify(payload.components || []).includes('attachment://') ? { attachments: [] } : {}), ...payload }).catch(() => null);
       if (editada) return editada;
       await m.delete().catch(() => {});
     }

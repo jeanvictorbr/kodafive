@@ -6,6 +6,15 @@ const { log } = require('./log');
 const L = log('ctx');
 const LIMITE_DEFER = 1800; // ms: o Discord dá 3 s; adiamos antes disso se o handler ainda não respondeu
 
+// Ao editar uma mensagem: se a tela nova traz imagens (files) ou não usa nenhuma imagem anexada,
+// os anexos antigos saem (nada de imagem de outra aba sobrando). Se ela ainda usa o anexo antigo
+// (ex.: card do farm com o print, editado ao invalidar), os anexos ficam como estão.
+function trocaDeAnexos(payload) {
+  if ('attachments' in payload) return {};
+  if (payload.files?.length) return { attachments: [] };
+  return JSON.stringify(payload.components || []).includes('attachment://') ? {} : { attachments: [] };
+}
+
 class Ctx {
   constructor(i, { modo = 'auto', abreModal = false } = {}) {
     this.i = i;
@@ -35,7 +44,7 @@ class Ctx {
   // Substitui a mensagem do painel (botões/menus do próprio painel)
   async atualizar(payload) {
     clearTimeout(this._timer); await this._defer;
-    const p = { ...payload, flags: kit.FLAG_V2 };
+    const p = { ...trocaDeAnexos(payload), ...payload, flags: kit.FLAG_V2 };
     if (this.i.deferred || this.i.replied) return this.i.editReply(p);
     if (this._modo === 'update' && (this.i.update)) return this.i.update(p);
     return this.i.reply({ ...payload });

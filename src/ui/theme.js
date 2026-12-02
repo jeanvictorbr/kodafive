@@ -55,6 +55,7 @@ const ICONES = {
   ok: '✅', erro: '⛔', aviso: '⚠️', info: 'ℹ️', voltar: '↩️', config: '⚙️', canal: '#️⃣', cargo: '🎖️',
   adicionar: '➕', remover: '🗑️', editar: '✏️', publicar: '📤', atualizar: '🔄', lista: '📋', ranking: '🏆',
   usuario: '👤', relogio: '🕒', cadeado: '🔒', estrela: '⭐', fogo: '🔥', alvo: '🎯', check: '☑️', vazio: '▫️',
+  dot_verde: '🟢', dot_amarelo: '🟡', dot_vermelho: '🔴',
 };
 
 function banner(modulo) { return `${env.assetBase}/banners/${modulo}.jpg`; }

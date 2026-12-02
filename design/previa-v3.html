@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>KodaFive v3: prévia das interfaces</title>
+<style>
+@font-face{font-family:'KF Display';src:url(../assets/fonts/BarlowCondensed_800ExtraBold.ttf)}
+@font-face{font-family:'KF Cond';src:url(../assets/fonts/BarlowCondensed_700Bold.ttf)}
+@font-face{font-family:'KF Semi';src:url(../assets/fonts/BarlowCondensed_600SemiBold.ttf)}
+@font-face{font-family:'KF Texto';src:url(../assets/fonts/Barlow_500Medium.ttf)}
+@font-face{font-family:'KF Bold';src:url(../assets/fonts/Barlow_700Bold.ttf)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent}
+body{font-family:'Segoe UI','gg sans',sans-serif;color:#dbdee1}
+.folha{display:none;width:1640px;padding:40px;background:#1e1f22}
+.folha.on{display:block}
+.titulo{font-family:'KF Display';font-size:46px;color:#fff;letter-spacing:.5px;margin-bottom:6px}
+.titulo span{color:#a78bfa}
+.sub{font-size:17px;color:#949ba4;margin-bottom:26px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+.rot{font-family:'KF Cond';font-size:22px;letter-spacing:3px;margin-bottom:10px}
+.rot.a{color:#80848e}.rot.d{color:#4ade80}
+.canal{background:#313338;border-radius:10px;padding:18px 18px 22px}
+/* mensagem do Discord */
+.msg{display:flex;gap:14px}
+.bav{width:42px;height:42px;border-radius:50%;flex:none;background:#8b5cf6 url(../assets/logo/kodafive-icone.png) center/cover}
+.corpo{flex:1;min-width:0}
+.nome{font-size:16px;font-weight:600;color:#fff;margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.app{background:#5865f2;color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:3px}
+.hora{color:#949ba4;font-size:12px;font-weight:400}
+.cx{background:#2b2d31;border:1px solid #3a3c42;border-left:4px solid var(--a);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;max-width:640px}
+.cx img.ban{width:100%;border-radius:6px;display:block}
+.cx .gen{width:100%;border-radius:6px;overflow:hidden}
+h1{font-size:24px;color:#fff;font-weight:700;line-height:1.2}
+h2{font-size:20px;color:#fff;font-weight:700}
+h3{font-size:16px;color:#fff;font-weight:700}
+p{font-size:15px;line-height:1.38}
+.mut{font-size:12.5px;color:#949ba4}
+.sep{height:1px;background:#3f4147;margin:2px 0}
+.lin{display:flex;gap:8px;flex-wrap:wrap}
+.bt{height:32px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:500;color:#fff;display:inline-flex;align-items:center;gap:6px;background:#4e5058;white-space:nowrap}
+.bt.p{background:#5865f2}.bt.s{background:#248046}.bt.r{background:#da373c}
+.bt.ic{padding:0 9px}
+.bt .ei{width:18px;height:18px}
+.ei{width:20px;height:20px;vertical-align:-4px;display:inline-block}
+.men{color:#c9cdfb;background:rgba(88,101,242,.3);border-radius:3px;padding:0 2px;font-weight:500}
+.cargo{color:#86efac;background:rgba(34,197,94,.15);border-radius:3px;padding:0 2px;font-weight:500}
+.sel{height:40px;background:#1e1f22;border:1px solid #1e1f22;border-radius:8px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#949ba4;font-size:14.5px}
+.blk{letter-spacing:-1px}
+/* abas */
+.abas{display:flex;gap:6px}
+.abas .bt{height:30px;font-size:13.5px}
+/* emojis do app: barra em degradê (cada pedaço é um emoji quadrado) */
+.barra{display:inline-flex;gap:2px;vertical-align:middle}
+.barra i{width:20px;height:20px;border-radius:5px;background:#3a3c42;display:block}
+.barra i.c{background:linear-gradient(135deg,var(--b1),var(--b2));box-shadow:0 0 6px var(--b2)}
+.barra i.c:first-child{border-radius:10px 5px 5px 10px}
+.barra i:last-child{border-radius:5px 10px 10px 5px}
+.pct{font-family:'KF Cond';font-size:20px;color:#fff;margin-left:8px;vertical-align:middle}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;letter-spacing:.6px}
+.dot{width:20px;height:20px;border-radius:6px;display:inline-grid;place-items:center}
+.dot::after{content:'';width:8px;height:8px;border-radius:50%;background:#fff}
+.dot.g{background:linear-gradient(135deg,#22c55e,#10b981);box-shadow:0 0 8px #22c55e}
+.dot.y{background:linear-gradient(135deg,#facc15,#f59e0b)}
+.dot.r{background:linear-gradient(135deg,#f87171,#dc2626)}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.num b{display:block;font-size:26px;color:#fff;font-weight:800;line-height:1.1}
+.num span{font-size:12px;color:#949ba4;text-transform:uppercase;letter-spacing:.8px}
+.up{color:#4ade80;font-weight:700}
+.nota{margin-top:24px;background:#2b2d31;border-radius:10px;padding:16px 20px;font-size:15px;color:#b5bac1;line-height:1.5}
+.nota b{color:#fff}
+/* ===== imagens geradas (o que o @napi-rs/canvas desenha) ===== */
+.img{position:relative;width:100%;aspect-ratio:var(--ar,1500/620);font-family:'KF Texto';color:#fff;overflow:hidden;
+  background:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--c) 38%,transparent),transparent 60%),
+  radial-gradient(80% 70% at 0% 100%,color-mix(in srgb,var(--c) 18%,transparent),transparent 60%),linear-gradient(160deg,#17121f,#0c0a12)}
+.img::before{content:'';position:absolute;inset:0;opacity:.13;
+  background-image:linear-gradient(rgba(255,255,255,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.35) 1px,transparent 1px);background-size:28px 28px;
+  mask-image:linear-gradient(180deg,#000,transparent 85%)}
+.img .in{position:absolute;inset:0;padding:22px 26px}
+.kick{font-family:'KF Semi';font-size:13px;letter-spacing:3px;color:var(--c)}
+.big{font-family:'KF Display';font-size:40px;line-height:.95;letter-spacing:.3px}
+.vid{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.1);border-radius:12px;backdrop-filter:blur(4px)}
+.av{border-radius:50%;display:grid;place-items:center;font-family:'KF Cond';color:#fff;flex:none;position:relative}
+.live{position:absolute;right:-2px;bottom:-2px;width:14px;height:14px;border-radius:50%;background:#22c55e;border:3px solid #120f18;box-shadow:0 0 8px #22c55e}
+.marca{position:absolute;right:22px;bottom:14px;font-family:'KF Cond';font-size:12px;letter-spacing:2px;color:rgba(255,255,255,.45)}
+.marca b{color:var(--c)}
+</style></head><body>
+
+<!-- =============================== PONTO =============================== -->
+<section class="folha" id="ponto">
+  <div class="titulo">Bate-Ponto <span>• painel público</span></div>
+  <div class="sub">O painel que fica no canal e se atualiza sozinho quando alguém entra ou sai de serviço.</div>
+  <div class="cols">
+    <div><div class="rot a">HOJE</div><div class="canal"><div class="msg"><div class="bav"></div><div class="corpo">
+      <div class="nome">KodaFive <span class="app">APP</span> <span class="hora">Hoje às 21:14</span></div>
+      <div class="cx" style="--a:#10B981">
+        <img class="ban" src="../assets/banners/ponto.jpg">
+        <h1><img class="ei" src="../assets/emoji/ponto.png" style="width:26px;height:26px"> Bate-Ponto</h1>
+        <p>Registre o início e o fim do seu serviço. Suas horas entram no ranking e no relatório da liderança.</p>
+        <div class="sep"></div>
+        <h3>Em serviço agora • 4</h3>
+        <p>🟢 <span class="men">@Neguinho</span> • desde 19:02 (2 horas atrás)<br>🟢 <span class="men">@Dona Cida</span> • desde 19:40 (1 hora atrás)<br>🟢 <span class="men">@Zé Pequeno</span> • desde 20:15 (59 minutos atrás)<br>🟢 <span class="men">@Biel</span> • desde 20:58 (16 minutos atrás)</p>
+        <div class="sep"></div>
+        <div class="lin"><span class="bt s">🟢 Iniciar serviço</span><span class="bt r">🔴 Encerrar serviço</span><span class="bt"><img class="ei" src="../assets/emoji/relogio.png"> Minhas horas</span></div>
+        <p class="mut">KodaFive • Família Norte • fecha sozinho após 12h</p>
+      </div></div></div></div></div>
+
+    <div><div class="rot d">DEPOIS</div><div class="canal"><div class="msg"><div class="bav"></div><div class="corpo">
+      <div class="nome">KodaFive <span class="app">APP</span> <span class="hora">Hoje às 21:14</span></div>
+      <div class="cx" style="--a:#10B981">
+        <div class="gen"><div class="img" style="--c:#10B981;--ar:1500/800"><div class="in">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start">
+            <div><div class="kick">FAMÍLIA NORTE • BATE-PONTO</div><div class="big" style="font-size:46px;margin-top:4px">4 EM SERVIÇO</div><div style="font-family:'KF Semi';font-size:15px;color:rgba(255,255,255,.6);margin-top:3px">ATUALIZADO 21:14 • AO VIVO</div></div>
+            <div class="vid" style="padding:10px 14px;text-align:right"><div class="kick" style="font-size:11px">HOJE</div><div class="big" style="font-size:34px">18h 40m</div><div style="font-size:12px;color:#4ade80;font-family:'KF Bold'">▲ 23% vs ontem</div></div>
+          </div>
+          <div style="display:flex;gap:12px;margin-top:16px">
+            <div class="vid" style="flex:1.25;padding:12px 14px;display:grid;grid-template-columns:1fr 1fr;gap:10px 12px">
+              <div style="display:flex;gap:9px;align-items:center"><div class="av" style="width:44px;height:44px;background:linear-gradient(135deg,#f97316,#be123c);font-size:18px">NE<span class="live"></span></div><div><div style="font-family:'KF Cond';font-size:17px">NEGUINHO</div><div style="font-size:12px;color:#4ade80">2h 12m</div></div></div>
+              <div style="display:flex;gap:9px;align-items:center"><div class="av" style="width:44px;height:44px;background:linear-gradient(135deg,#06b6d4,#3b82f6);font-size:18px">DC<span class="live"></span></div><div><div style="font-family:'KF Cond';font-size:17px">DONA CIDA</div><div style="font-size:12px;color:#4ade80">1h 34m</div></div></div>
+              <div style="display:flex;gap:9px;align-items:center"><div class="av" style="width:44px;height:44px;background:linear-gradient(135deg,#a855f7,#6366f1);font-size:18px">ZP<span class="live"></span></div><div><div style="font-family:'KF Cond';font-size:17px">ZÉ PEQUENO</div><div style="font-size:12px;color:#4ade80">59m</div></div></div>
+              <div style="display:flex;gap:9px;align-items:center"><div class="av" style="width:44px;height:44px;background:linear-gradient(135deg,#eab308,#65a30d);font-size:18px">BI<span class="live"></span></div><div><div style="font-family:'KF Cond';font-size:17px">BIEL</div><div style="font-size:12px;color:#4ade80">16m</div></div></div>
+            </div>
+            <div class="vid" style="flex:1;padding:12px 14px">
+              <div class="kick" style="font-size:11px">HORAS NA SEMANA</div>
+              <div style="display:flex;align-items:flex-end;gap:7px;height:78px;margin-top:8px">
+                <div style="flex:1;text-align:center"><div style="height:38px;border-radius:4px;background:rgba(16,185,129,.35)"></div></div>
+                <div style="flex:1"><div style="height:52px;border-radius:4px;background:rgba(16,185,129,.35)"></div></div>
+                <div style="flex:1"><div style="height:30px;border-radius:4px;background:rgba(16,185,129,.35)"></div></div>
+                <div style="flex:1"><div style="height:61px;border-radius:4px;background:rgba(16,185,129,.35)"></div></div>
+                <div style="flex:1"><div style="height:47px;border-radius:4px;background:rgba(16,185,129,.35)"></div></div>
+                <div style="flex:1"><div style="height:70px;border-radius:4px;background:rgba(16,185,129,.35)"></div></div>
+                <div style="flex:1"><div style="height:78px;border-radius:4px;background:linear-gradient(#34d399,#059669);box-shadow:0 0 12px #10b981"></div></div>
+              </div>
+              <div style="display:flex;gap:7px;font-family:'KF Semi';font-size:11px;color:rgba(255,255,255,.5);margin-top:4px;text-align:center"><span style="flex:1">QUI</span><span style="flex:1">SEX</span><span style="flex:1">SÁB</span><span style="flex:1">DOM</span><span style="flex:1">SEG</span><span style="flex:1">TER</span><span style="flex:1;color:#34d399">HOJE</span></div>
+            </div>
+          </div>
+          <div class="marca"><b>KODA</b> FIVE</div>
+        </div></div></div>
+        <div class="nums">
+          <div class="num"><b>4</b><span>em serviço</span></div>
+          <div class="num"><b>214h</b><span>na semana <span class="up">▲18%</span></span></div>
+          <div class="num"><b>🥇 Neguinho</b><span>mais horas</span></div>
+        </div>
+        <div class="sep"></div>
+        <div class="lin"><span class="bt s"><span class="dot g" style="width:16px;height:16px"></span> Entrar em serviço</span><span class="bt r">Sair</span><span class="bt"><img class="ei" src="../assets/emoji/relogio.png"> Minhas horas</span><span class="bt"><img class="ei" src="../assets/emoji/ranking.png"> Ranking</span></div>
+        <p class="mut">Família Norte • a imagem se refaz sozinha a cada entrada e saída</p>
+      </div></div></div></div></div>
+  </div>
+  <div class="nota"><b>O que muda:</b> a lista de nomes vira um <b>quadro ao vivo</b> com foto, tempo de cada um e o gráfico da semana, na cor do módulo. Embaixo ficam só <b>3 números grandes</b> e botões mais curtos. Nada de texto corrido.</div>
+</section>
+
+<!-- =============================== PERFIL =============================== -->
+<section class="folha" id="perfil">
+  <div class="titulo">/perfil <span>• carteira do membro</span></div>
+  <div class="sub">O que cada membro vê quando digita /perfil. Hoje é a tela que mais aparece no servidor.</div>
+  <div class="cols">
+    <div><div class="rot a">HOJE</div><div class="canal"><div class="msg"><div class="bav"></div><div class="corpo">
+      <div class="nome">KodaFive <span class="app">APP</span> <span class="hora">Hoje às 21:20</span></div>
+      <div class="cx" style="--a:#A855F7">
+        <div style="display:flex;gap:12px;justify-content:space-between">
+          <div><h2><img class="ei" src="../assets/emoji/xp.png" style="width:22px;height:22px"> Cabo</h2><p><span class="men">@Zé Pequeno</span> • nível <b>8</b> • #3 da facção</p><p class="mut">Família Norte</p></div>
+          <div class="av" style="width:76px;height:76px;border-radius:8px;background:linear-gradient(135deg,#a855f7,#6366f1);font-size:28px">ZP</div>
+        </div>
+        <div class="sep"></div>
+        <p><span class="blk">▰▰▰▰▰▰▰▰▰▱▱▱▱▱</span> <b>64%</b><br><span class="mut">320/500 XP para o nível 9 • próxima patente: <b>Sargento</b> no nível 10</span></p>
+        <div class="sep"></div>
+        <p>⏱️ <b>42h 30m</b> de serviço em 30 dias<br>📦 <b>3.120</b> itens entregues no total<br>✨ <b>2.820</b> XP acumulado</p>
+        <div class="sep"></div>
+        <h3><img class="ei" src="../assets/emoji/promocao.png"> Próxima promoção: <span class="cargo">@Sargento</span></h3>
+        <p><span class="blk">▰▰▰▰▰▰▰▰▰▰▰▱▱▱</span> <b>78%</b><br>✅ ⏱️ <b>Ponto em 30 dias:</b> 42,5 h de 40 h<br>▫️ 📦 <b>Farm em 30 dias:</b> 960 de 1.500<br>✅ 📅 <b>Dias no servidor:</b> 37 de 30<br>✅ ⚖️ <b>Conduta:</b> Sem advertência nem suspensão em 30 dias</p>
+      </div></div></div></div></div>
+
+    <div><div class="rot d">DEPOIS</div><div class="canal"><div class="msg"><div class="bav"></div><div class="corpo">
+      <div class="nome">KodaFive <span class="app">APP</span> <span class="hora">Hoje às 21:20</span></div>
+      <div class="cx" style="--a:#A855F7">
+        <div class="gen"><div class="img" style="--c:#A855F7"><div class="in" style="display:flex;gap:22px;align-items:center">
+          <div style="position:relative;width:170px;height:170px;flex:none">
+            <svg viewBox="0 0 170 170" style="position:absolute;inset:0"><circle cx="85" cy="85" r="78" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="9"/><circle cx="85" cy="85" r="78" fill="none" stroke="url(#gx)" stroke-width="9" stroke-linecap="round" stroke-dasharray="490" stroke-dashoffset="176" transform="rotate(-90 85 85)"/><defs><linearGradient id="gx"><stop offset="0" stop-color="#e879f9"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs></svg>
+            <div class="av" style="position:absolute;inset:16px;background:linear-gradient(135deg,#a855f7,#6366f1);font-size:50px">ZP</div>
+            <div style="position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);background:linear-gradient(135deg,#e879f9,#7c3aed);font-family:'KF Display';font-size:20px;padding:2px 12px;border-radius:20px;border:3px solid #130f1b;white-space:nowrap">NV 8</div>
+          </div>
+          <div style="flex:1;min-width:0">
+            <div class="kick">FAMÍLIA NORTE • #3 DA FACÇÃO</div>
+            <div class="big" style="font-size:44px;margin-top:2px">ZÉ PEQUENO</div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:4px"><span style="font-family:'KF Display';font-size:22px;color:#e879f9">CABO</span><span style="font-family:'KF Semi';font-size:14px;color:rgba(255,255,255,.55)">→ SARGENTO NO NÍVEL 10</span></div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">
+              <div class="vid" style="padding:8px 10px"><div class="kick" style="font-size:10px;color:rgba(255,255,255,.55)">SERVIÇO 30D</div><div class="big" style="font-size:26px">42H</div></div>
+              <div class="vid" style="padding:8px 10px"><div class="kick" style="font-size:10px;color:rgba(255,255,255,.55)">FARM TOTAL</div><div class="big" style="font-size:26px">3.120</div></div>
+              <div class="vid" style="padding:8px 10px"><div class="kick" style="font-size:10px;color:rgba(255,255,255,.55)">XP</div><div class="big" style="font-size:26px">2.820</div></div>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:10px">
+              <span class="vid" style="padding:3px 9px;font-family:'KF Semi';font-size:12px;letter-spacing:1px;border-radius:20px;color:#fde68a">🔥 7 DIAS SEGUIDOS</span>
+              <span class="vid" style="padding:3px 9px;font-family:'KF Semi';font-size:12px;letter-spacing:1px;border-radius:20px;color:#a5f3fc">📦 TOP 3 FARM</span>
+              <span class="vid" style="padding:3px 9px;font-family:'KF Semi';font-size:12px;letter-spacing:1px;border-radius:20px;color:#bbf7d0">⚖️ FICHA LIMPA</span>
+            </div>
+          </div>
+          <div class="marca"><b>KODA</b> FIVE</div>
+        </div></div></div>
+        <div class="abas"><span class="bt p">Perfil</span><span class="bt">Conquistas</span><span class="bt">Histórico</span><span class="bt">Ranking</span></div>
+        <div class="sep"></div>
+        <h3><img class="ei" src="../assets/emoji/promocao.png"> Rumo a <span class="cargo">@Sargento</span></h3>
+        <div><span class="barra" style="--b1:#bef264;--b2:#65a30d"><i class="c"></i><i class="c"></i><i class="c"></i><i class="c"></i><i class="c"></i><i class="c"></i><i class="c"></i><i class="c"></i><i class="c"></i><i class="c"></i><i class="c"></i><i></i><i></i><i></i></span><span class="pct">78%</span></div>
+        <p><span class="dot g"></span> <b>Ponto</b> 42,5 de 40 h &nbsp; <span class="dot y"></span> <b>Farm</b> 960 de 1.500 &nbsp; <span class="dot g"></span> <b>Tempo</b> 37 de 30 dias &nbsp; <span class="dot g"></span> <b>Conduta</b> ok</p>
+        <p class="mut">Falta só o farm: mais 540 itens e a liderança recebe sua promoção.</p>
+      </div></div></div></div></div>
+  </div>
+  <div class="nota"><b>O que muda:</b> o perfil vira um <b>cartão de jogador</b> com anel de nível, patente, 3 números e <b>conquistas automáticas</b> (sequência de dias, top farm, ficha limpa). <b>Abas</b> no lugar de comandos soltos. Barra em degradê feita de emojis próprios e <b>uma frase dizendo o que falta</b>, em vez de 4 linhas técnicas.</div>
+</section>
+
+<!-- =============================== PROMOÇÃO =============================== -->
+<section class="folha" id="promocao">
+  <div class="titulo">Promoção Automática <span>• painel da liderança</span></div>
+  <div class="sub">O que a liderança abre na Central para ver as regras e quem está perto de subir.</div>
+  <div class="cols">
+    <div><div class="rot a">HOJE</div><div class="canal"><div class="msg"><div class="bav"></div><div class="corpo">
+      <div class="nome">KodaFive <span class="app">APP</span> <span class="hora">Hoje às 21:30</span></div>
+      <div class="cx" style="--a:#84CC16">
+        <img class="ban" src="../assets/banners/promocao.jpg">
+        <h1><img class="ei" src="../assets/emoji/promocao.png" style="width:26px;height:26px"> Promoção Automática</h1>
+        <p>Metas por cargo. Todo dia às 12h o bot confere e manda para a liderança quem está pronto.</p>
+        <div class="sep"></div>
+        <p><b>Status</b><br>🟢 Ligado<br><b>Canal das sugestões</b><br><span class="men">#liderança</span><br><b>Anúncio público</b><br><span class="men">#promoções</span></p>
+        <div class="sep"></div>
+        <p><b>Regras • 3</b><br>1. <span class="cargo">@Recruta</span> → <span class="cargo">@Soldado</span> • 10 h • 7 dias<br>2. <span class="cargo">@Soldado</span> → <span class="cargo">@Cabo</span> • 25 h • 800 farm • 15 dias<br>3. <span class="cargo">@Cabo</span> → <span class="cargo">@Sargento</span> • 40 h • 1.500 farm • 30 dias</p>
+        <div class="sel">Abrir regra… <span>⌄</span></div>
+        <div class="lin"><span class="bt"><img class="ei" src="../assets/emoji/voltar.png"> Voltar</span><span class="bt p">Nova regra</span><span class="bt">Quem está perto</span><span class="bt s">Conferir agora</span></div>
+      </div></div></div></div></div>
+
+    <div><div class="rot d">DEPOIS</div><div class="canal"><div class="msg"><div class="bav"></div><div class="corpo">
+      <div class="nome">KodaFive <span class="app">APP</span> <span class="hora">Hoje às 21:30</span></div>
+      <div class="cx" style="--a:#84CC16">
+        <div class="gen"><div class="img" style="--c:#84CC16;--ar:1500/860"><div class="in">
+          <div style="display:flex;justify-content:space-between"><div><div class="kick">FAMÍLIA NORTE • PROMOÇÃO AUTOMÁTICA</div><div class="big" style="margin-top:3px">A ESCADA DA FACÇÃO</div></div>
+          <div style="text-align:right"><div class="big" style="font-size:34px;color:#bef264">3 PRONTOS</div><div style="font-family:'KF Semi';font-size:13px;color:rgba(255,255,255,.55);letter-spacing:1px">5 QUASE LÁ • CONFERE ÀS 12H</div></div></div>
+          <div style="position:absolute;left:26px;right:26px;bottom:36px;height:150px;display:flex;align-items:flex-end;gap:10px">
+            <div class="vid" style="flex:1;height:56px;padding:8px 10px;border-color:rgba(190,242,100,.25)"><div style="font-family:'KF Cond';font-size:16px">RECRUTA</div><div style="font-size:11px;color:rgba(255,255,255,.5)">12 membros</div></div>
+            <div class="vid" style="flex:1;height:84px;padding:8px 10px;border-color:rgba(190,242,100,.35);position:relative"><div style="font-family:'KF Cond';font-size:16px">SOLDADO</div><div style="font-size:11px;color:rgba(255,255,255,.5)">9 membros</div>
+              <div style="position:absolute;top:-22px;left:10px;display:flex"><div class="av" style="width:34px;height:34px;font-size:13px;background:linear-gradient(135deg,#06b6d4,#3b82f6);border:2px solid #bef264">DC</div><div class="av" style="width:34px;height:34px;font-size:13px;margin-left:-8px;background:linear-gradient(135deg,#eab308,#65a30d);border:2px solid #bef264">BI</div></div></div>
+            <div class="vid" style="flex:1;height:114px;padding:8px 10px;border-color:rgba(190,242,100,.5);position:relative"><div style="font-family:'KF Cond';font-size:16px">CABO</div><div style="font-size:11px;color:rgba(255,255,255,.5)">6 membros</div>
+              <div style="position:absolute;top:-22px;left:10px;display:flex"><div class="av" style="width:34px;height:34px;font-size:13px;background:linear-gradient(135deg,#f97316,#be123c);border:2px solid #bef264;box-shadow:0 0 10px #84cc16">NE</div></div>
+              <div style="position:absolute;bottom:8px;left:10px;right:10px;font-size:11px;color:#fde68a">ZP 78% • JU 81%</div></div>
+            <div class="vid" style="flex:1;height:146px;padding:8px 10px;border-color:rgba(190,242,100,.7);background:rgba(132,204,22,.12);position:relative"><div style="font-family:'KF Cond';font-size:16px;color:#bef264">SARGENTO</div><div style="font-size:11px;color:rgba(255,255,255,.5)">3 membros</div><div style="font-family:'KF Display';font-size:30px;color:#bef264;position:absolute;bottom:6px;right:12px">▲</div></div>
+          </div>
+          <div class="marca"><b>KODA</b> FIVE</div>
+        </div></div></div>
+        <div class="abas"><span class="bt p">Escada</span><span class="bt">Regras (3)</span><span class="bt">Quase lá (5)</span><span class="bt">Histórico</span></div>
+        <div class="sep"></div>
+        <p><span class="dot g"></span> <b>Ligado</b> • sugestões em <span class="men">#liderança</span> • anúncio em <span class="men">#promoções</span></p>
+        <p><b>Prontos para subir</b> <span class="mut">(aguardando sua decisão)</span><br><span class="dot g"></span> <span class="men">@Neguinho</span> → Sargento &nbsp; <span class="dot g"></span> <span class="men">@Dona Cida</span> → Cabo &nbsp; <span class="dot g"></span> <span class="men">@Biel</span> → Cabo</p>
+        <div class="lin"><span class="bt s"><img class="ei" src="../assets/emoji/promocao.png"> Revisar os 3 prontos</span><span class="bt p">Nova regra</span><span class="bt">Conferir agora</span><span class="bt ic"><img class="ei" src="../assets/emoji/voltar.png"></span></div>
+      </div></div></div></div></div>
+  </div>
+  <div class="nota"><b>O que muda:</b> as regras viram uma <b>escada visual</b> com quantos membros há em cada cargo, quem já está pronto (com brilho) e quem está quase lá. A liderança entende a facção em 2 segundos e resolve tudo com <b>um botão: "Revisar os 3 prontos"</b>.</div>
+</section>
+
+<script>
+const p = new URLSearchParams(location.search).get('p') || 'ponto';
+document.getElementById(p).classList.add('on');
+</script>
+</body></html>

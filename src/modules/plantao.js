@@ -1,6 +1,7 @@
 // Escala de plantão: cobertura agora + escala do dia em blocos de 3 h (horário de Brasília).
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { cartaoLog, avatarDe } = require('../ui/logcard');
 const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
@@ -69,8 +70,9 @@ function atualizarPainel(client, gid, atraso = 4000) {
   }, atraso));
 }
 
-function logar(client, cfg, t, cor) {
-  if (cfg.plantao_log_id) dc.enviar(client, cfg.plantao_log_id, kit.msg(kit.painel('plantao', [kit.texto(t)], { cor })));
+// cartao: mensagem pronta (cartaoLog) que vai para o canal de registro dos plantões
+function logar(client, cfg, cartao) {
+  if (cfg.plantao_log_id) dc.enviar(client, cfg.plantao_log_id, cartao);
 }
 
 async function painel(ctx) {
@@ -134,7 +136,7 @@ module.exports = {
         const ativo = await db.one("SELECT 1 FROM plantao WHERE guild_id = $1 AND user_id = $2 AND status = 'ativo'", [ctx.gid, ctx.uid]);
         if (!ativo) await db.query("INSERT INTO plantao (guild_id, user_id, cargo, status, tipo) VALUES ($1,$2,$3,'ativo','agora')", [ctx.gid, ctx.uid, funcao]);
         const cfg = await ctx.cfg();
-        logar(ctx.client, cfg, `🟢 <@${ctx.uid}> assumiu o plantão como **${funcao}** ${ts(new Date(), 't')}`, 0x10B981);
+        logar(ctx.client, cfg, cartaoLog({ modulo: 'plantao', emoji: '🟢', titulo: 'Assumiu o plantão', quem: ctx.uid, avatar: ctx.i.user.displayAvatarURL({ size: 128 }), linhas: [`**Função:** ${funcao}`, `**Horário:** ${ts(new Date(), 't')}`], cor: 0x10B981 }));
         atualizarPainel(ctx.client, ctx.gid, 1500);
         return ctx.atualizar(kit.aviso('ok', `Você está de plantão como **${funcao}**. Use **Encerrar** quando sair.`));
       },
@@ -175,7 +177,7 @@ module.exports = {
           novos++;
         }
         const cfg = await ctx.cfg();
-        if (novos) logar(ctx.client, cfg, `📅 <@${ctx.uid}> agendou **${novos}** horário(s) como **${funcao}**:\n${ctx.valores.map(v => `-# ${fmtData(v.split('|')[0])} • ${v.split('|')[1]}`).join('\n')}`, T.MODULOS.plantao.cor);
+        if (novos) logar(ctx.client, cfg, cartaoLog({ modulo: 'plantao', emoji: '📅', titulo: `Agendou ${novos} ${novos === 1 ? 'horário' : 'horários'}`, quem: ctx.uid, avatar: ctx.i.user.displayAvatarURL({ size: 128 }), linhas: [`**Função:** ${funcao}`], lista: ctx.valores.map(v => `• ${fmtData(v.split('|')[0])} • ${v.split('|')[1]}`).join('\n') }));
         atualizarPainel(ctx.client, ctx.gid, 1500);
         return ctx.atualizar(kit.aviso('ok', novos ? `${novos} horário(s) agendado(s). Obrigado por cobrir a facção!` : 'Esses horários já estavam na sua agenda.'));
       },
@@ -187,7 +189,7 @@ module.exports = {
         const futuros = await db.rows("SELECT id, data_plantao, hora_inicio FROM plantao WHERE guild_id = $1 AND user_id = $2 AND status = 'agendado' AND data_plantao >= $3::date ORDER BY data_plantao, hora_inicio LIMIT 16", [ctx.gid, ctx.uid, hojeBR()]);
         const cfg = await ctx.cfg();
         if (r) {
-          logar(ctx.client, cfg, `🔴 <@${ctx.uid}> encerrou o plantão (**${r.cargo}**) • ${duracao(new Date(r.fim) - new Date(r.inicio))}`, 0xEF4444);
+          logar(ctx.client, cfg, cartaoLog({ modulo: 'plantao', emoji: '🔴', titulo: 'Encerrou o plantão', quem: ctx.uid, avatar: ctx.i.user.displayAvatarURL({ size: 128 }), linhas: [`**Função:** ${r.cargo}`, `**Duração:** ${duracao(new Date(r.fim) - new Date(r.inicio))}`], cor: 0xEF4444 }));
           atualizarPainel(ctx.client, ctx.gid, 1500);
         }
         if (!r && !futuros.length) return ctx.info('Você não está de plantão e não tem horários agendados.');

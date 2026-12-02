@@ -407,6 +407,11 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   assert(texto(i).includes('Permissões do bot') && texto(i).includes('Banir membros') && texto(i).includes('falta'), 'painel de permissões não apontou o que falta');
   assert(JSON.stringify(require('../src/ui/kit').campoArquivo({ id: 'x', rotulo: 'y', tipos: 'image' })).includes('"file_types":["image"]'), 'campoArquivo sem file_types');
   delete guild.channels; guild.members.me.permissions = undefined; guild.members.me.roles = undefined;
+  // Logs com o cartão padrão (foto, título do evento, detalhes e hora)
+  const logPonto = enviados.filter(e => e.id === 'c-ponto').map(e => JSON.stringify(e.p.components));
+  assert(logPonto.some(t => t.includes('Entrou em serviço') && t.includes('"type":11')) && logPonto.some(t => t.includes('Saiu de serviço') && t.includes('Duração')), 'log do ponto fora do cartão padrão');
+  assert(enviados.some(e => e.id === 'c-plog' && JSON.stringify(e.p.components).includes('Assumiu o plantão')), 'log do plantão fora do cartão padrão');
+  assert(enviados.some(e => e.id === 'c-trib' && JSON.stringify(e.p.components).includes('encerrada')), 'log de suspensão encerrada fora do cartão padrão');
   // Ideia 5: caixas de seleção na ficha (perfil gravado) | 6: contagem por cargo | 8/11: Ver ficha e busca de mensagens
   const fichaPerfil = await db.one("SELECT respostas FROM recrutamento WHERE guild_id = 'g1' AND user_id = 'u2' ORDER BY id LIMIT 1");
   assert(fichaPerfil?.respostas?.faccao_antes === 'sim' && fichaPerfil.respostas.perfil?.includes('mic'), 'ficha não gravou as caixas marcadas');

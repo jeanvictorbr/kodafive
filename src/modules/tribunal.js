@@ -2,6 +2,7 @@
 const { ContextMenuCommandBuilder, ApplicationCommandType, InteractionContextType } = require('discord.js');
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { cartaoLog, avatarDe } = require('../ui/logcard');
 const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
@@ -152,9 +153,7 @@ async function encerrarSuspensao(client, c, { por } = {}) {
   const m = guild ? await dc.membro(guild, c.user_id) : null;
   const outra = await db.one("SELECT 1 FROM conduta WHERE guild_id = $1 AND user_id = $2 AND tipo = 'suspensao' AND ativa = true AND id <> $3", [c.guild_id, c.user_id, c.id]);
   if (m && cfg.cargo_suspenso_id && !outra) await m.roles.remove(cfg.cargo_suspenso_id, `Fim da suspensão #${c.id}`).catch(() => {});
-  if (cfg.canal_log_tribunal_id) dc.enviar(client, cfg.canal_log_tribunal_id, kit.msg(kit.painel('tribunal', [
-    kit.texto(`🔓 **Suspensão #${c.id} encerrada** • <@${c.user_id}>\n-# ${por ? `Revogada por <@${por}>` : 'Prazo cumprido'} ${ts(new Date(), 'R')}`),
-  ], { cor: 0x10B981 })));
+  if (cfg.canal_log_tribunal_id) dc.enviar(client, cfg.canal_log_tribunal_id, cartaoLog({ modulo: 'tribunal', emoji: '🔓', titulo: `Suspensão #${c.id} encerrada`, quem: c.user_id, avatar: m?.user?.displayAvatarURL?.({ size: 128 }) || avatarDe(client, c.user_id), linhas: [por ? `**Revogada por:** <@${por}>` : '**Motivo:** prazo cumprido'], cor: 0x10B981 }));
   if (m) dc.dm(m.user, kit.aviso('ok', `Sua suspensão na facção **${cfg.nome_faccao || guild.name}** terminou. Bem-vindo de volta.`));
 }
 

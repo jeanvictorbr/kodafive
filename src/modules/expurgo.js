@@ -1,6 +1,7 @@
 // Expurgo de inativos (Premium): aviso por DM antes, depois uma única ação. Nada de spam no log.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { cartaoLog, avatarDe } = require('../ui/logcard');
 const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
@@ -79,11 +80,12 @@ async function executar(client, guild, { manual = false } = {}) {
     removidos.push(m);
   }
   if (c.canal_log_id && (r.avisar.length || removidos.length)) {
-    dc.enviar(client, c.canal_log_id, kit.msg(kit.painel('expurgo', [
-      kit.texto(`## ${T.e('expurgo')} Expurgo ${manual ? 'manual' : 'automático'} • ${ts(new Date(), 'f')}`),
-      r.avisar.length ? kit.texto(`**⚠️ Avisados (${r.avisar.length})** — têm ${c.aviso_dias} dias para voltar\n${r.avisar.slice(0, 40).map(m => `<@${m.id}>`).join(' ')}`) : null,
-      removidos.length ? kit.texto(`**🧹 Removidos (${removidos.length})**\n${removidos.slice(0, 40).map(m => `<@${m.id}>`).join(' ')}`) : null,
-    ])));
+    dc.enviar(client, c.canal_log_id, cartaoLog({ modulo: 'expurgo', emoji: T.e('expurgo'), titulo: `Expurgo ${manual ? 'manual' : 'automático'}`,
+      linhas: [`**⚠️ Avisados:** ${r.avisar.length} • **🧹 Removidos:** ${removidos.length}`],
+      lista: [
+        r.avisar.length ? `**⚠️ Avisados** — têm ${c.aviso_dias} dias para voltar\n${r.avisar.slice(0, 40).map(m => `<@${m.id}>`).join(' ')}` : null,
+        removidos.length ? `**🧹 Removidos**\n${removidos.slice(0, 40).map(m => `<@${m.id}>`).join(' ')}` : null,
+      ].filter(Boolean).join('\n\n') }));
   }
   return { avisados: r.avisar.length, removidos: removidos.length, total: r.total };
 }

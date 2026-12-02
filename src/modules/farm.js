@@ -1,6 +1,7 @@
 // Metas de farm: entrega com print direto no formulário, vitrine ao vivo, reset automático em dia e hora fixos.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { cartaoLog, avatarDe } = require('../ui/logcard');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -177,12 +178,12 @@ async function reiniciar(client, gid, por) {
   await cfgRepo.salvar(gid, { farm_ciclo_inicio: new Date() });
   if (cfg.canal_log_farm_id) {
     const individual = (cfg.farm_modo || 'individual') === 'individual';
-    dc.enviar(client, cfg.canal_log_farm_id, kit.msg(kit.painel('farm', [
-      kit.texto(`## ${T.e('farm')} Fechamento do ciclo\n${por ? `Reiniciado por <@${por}>` : 'Reinício automático'} • ${ts(new Date(), 'f')}`),
-      kit.sep(),
-      kit.texto(prog.map(m => `**${m.item_nome}** — ${individual ? `${kit.num(m.total)} entregues por ${m.membros} membros` : `${kit.num(m.total)}/${kit.num(m.meta_quantidade)} ${m.total >= m.meta_quantidade ? '✅' : '❌'}`}`).join('\n') || 'Sem metas.'),
-      top.length ? kit.texto(`### Quem mais entregou\n${top.map((t, i) => `${kit.medalha(i)} <@${t.user_id}> • ${kit.num(t.total)}`).join('\n')}`) : null,
-    ])));
+    dc.enviar(client, cfg.canal_log_farm_id, cartaoLog({ modulo: 'farm', emoji: T.e('farm'), titulo: 'Fechamento do ciclo',
+      linhas: [por ? `**Reiniciado por:** <@${por}>` : '**Reinício automático**'],
+      lista: [
+        prog.map(m => `**${m.item_nome}** — ${individual ? `${kit.num(m.total)} entregues por ${m.membros} membros` : `${kit.num(m.total)}/${kit.num(m.meta_quantidade)} ${m.total >= m.meta_quantidade ? '✅' : '❌'}`}`).join('\n') || 'Sem metas.',
+        top.length ? `### Quem mais entregou\n${top.map((t, i) => `${kit.medalha(i)} <@${t.user_id}> • ${kit.num(t.total)}`).join('\n')}` : null,
+      ].filter(Boolean).join('\n\n') }));
   }
   atualizarVitrine(client, gid);
 }

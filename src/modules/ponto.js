@@ -1,6 +1,7 @@
 // Bate-ponto: entrada e saída em um clique, painel público "em serviço agora", fechamento automático.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { cartaoLog, avatarDe } = require('../ui/logcard');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -155,9 +156,10 @@ async function painel(ctx) {
   ]), { efemero: true });
 }
 
-async function logar(client, cfg, texto, cor) {
+// cartao: mensagem pronta (cartaoLog) que vai para o canal de relatórios do ponto
+function logar(client, cfg, cartao) {
   if (!cfg.canal_ponto_id) return;
-  dc.enviar(client, cfg.canal_ponto_id, kit.msg(kit.painel('ponto', [kit.texto(texto)], { cor })));
+  dc.enviar(client, cfg.canal_ponto_id, cartao);
 }
 
 async function encerrar(gid, uid, { auto = false } = {}) {
@@ -182,7 +184,7 @@ module.exports = {
         const aberto = await db.one("SELECT entrada FROM bate_ponto WHERE guild_id = $1 AND user_id = $2 AND status = 'aberto'", [ctx.gid, ctx.uid]);
         if (aberto) return ctx.info(`Seu serviço já está aberto desde ${ts(aberto.entrada, 't')} (${ts(aberto.entrada, 'R')}).`);
         await db.query("INSERT INTO bate_ponto (guild_id, user_id, status) VALUES ($1, $2, 'aberto')", [ctx.gid, ctx.uid]);
-        logar(ctx.client, cfg, `🟢 <@${ctx.uid}> **iniciou o serviço** ${ts(new Date(), 't')}`, 0x10B981);
+        logar(ctx.client, cfg, cartaoLog({ modulo: 'ponto', emoji: '🟢', titulo: 'Entrou em serviço', quem: ctx.uid, avatar: ctx.i.user.displayAvatarURL({ size: 128 }), linhas: [`**Horário:** ${ts(new Date(), 't')}`], cor: 0x10B981 }));
         if (cfg.ponto_msg_canal_id) agendarPainel(ctx.client, ctx.gid);
         return ctx.ok(`Serviço iniciado ${ts(new Date(), 't')}. Bom trabalho!\n-# Lembre de encerrar ao sair. Se esquecer, o ponto fecha sozinho após ${cfg.ponto_max_horas || 12}h.`);
       },
@@ -194,7 +196,7 @@ module.exports = {
         const r = await encerrar(ctx.gid, ctx.uid);
         if (!r) return ctx.info('Você não tem serviço aberto agora.');
         const tempo = duracao(new Date(r.saida) - new Date(r.entrada));
-        logar(ctx.client, cfg, `🔴 <@${ctx.uid}> **encerrou o serviço** • ${tempo}\n-# ${ts(r.entrada, 't')} → ${ts(r.saida, 't')}`, 0xEF4444);
+        logar(ctx.client, cfg, cartaoLog({ modulo: 'ponto', emoji: '🔴', titulo: 'Saiu de serviço', quem: ctx.uid, avatar: ctx.i.user.displayAvatarURL({ size: 128 }), linhas: [`**Duração:** ${tempo}`, `**Período:** ${ts(r.entrada, 't')} → ${ts(r.saida, 't')}`], cor: 0xEF4444 }));
         if (cfg.ponto_msg_canal_id) agendarPainel(ctx.client, ctx.gid);
         return ctx.ok(`Serviço encerrado. Duração: **${tempo}**.`);
       },
@@ -276,7 +278,7 @@ module.exports = {
         const r = await encerrar(ctx.gid, uid);
         const cfg = await ctx.cfg();
         if (r) {
-          logar(ctx.client, cfg, `🔴 <@${uid}> teve o serviço **encerrado por** <@${ctx.uid}> • ${duracao(new Date(r.saida) - new Date(r.entrada))}`, 0xEF4444);
+          logar(ctx.client, cfg, cartaoLog({ modulo: 'ponto', emoji: '🔴', titulo: 'Serviço encerrado pela liderança', quem: uid, avatar: avatarDe(ctx.client, uid), linhas: [`**Duração:** ${duracao(new Date(r.saida) - new Date(r.entrada))}`, `**Encerrado por:** <@${ctx.uid}>`], cor: 0xEF4444 }));
           agendarPainel(ctx.client, ctx.gid);
           cfgRepo.auditar(ctx.gid, ctx.uid, 'ponto.forcar', uid);
         }
@@ -298,7 +300,7 @@ module.exports = {
       await emLotes([...porGuild.entries()], async ([gid, lista]) => {
         if (!client.guilds.cache.has(gid)) return;
         const cfg = await cfgRepo.obter(gid);
-        logar(client, cfg, `⏱️ **Fechamento automático**\n${lista.map(f => `<@${f.user_id}> • ${duracao(new Date(f.saida) - new Date(f.entrada))}`).join('\n')}\n-# Ponto aberto por mais de ${cfg.ponto_max_horas || 12}h.`, 0xF59E0B);
+        logar(client, cfg, cartaoLog({ modulo: 'ponto', emoji: '⏱️', titulo: `Fechamento automático • ${lista.length}`, linhas: [`-# Ponto aberto por mais de ${cfg.ponto_max_horas || 12}h.`], lista: lista.slice(0, 30).map(f => `<@${f.user_id}> • ${duracao(new Date(f.saida) - new Date(f.entrada))}`).join('\n'), cor: 0xF59E0B }));
         agendarPainel(client, gid);
       });
     },

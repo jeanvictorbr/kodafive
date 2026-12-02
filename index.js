@@ -9,9 +9,26 @@ const eventos = require('./src/events');
 
 const L = log('kodafive');
 
+// Espera o banco ficar disponível (sem derrubar o bot em loop) e explica o motivo no log.
+async function conectarBanco() {
+  let host = '?';
+  try { host = new URL(env.databaseUrl).hostname; } catch { L.error('DATABASE_URL inválida: confira o formato postgres://usuario:senha@host:5432/banco'); }
+  for (let tentativa = 1; ; tentativa++) {
+    try { await db.migrar(); return; } catch (e) {
+      const espera = Math.min(60, 5 * tentativa);
+      const dica = ['EAI_AGAIN', 'ENOTFOUND'].includes(e.code) ? `o endereço "${host}" não foi encontrado (banco desligado ou DATABASE_URL errada)`
+        : e.code === 'ECONNREFUSED' ? `o banco em "${host}" recusou a conexão (desligado ou porta errada)`
+        : e.code === '28P01' ? 'usuário ou senha do banco incorretos'
+        : e.message;
+      L.error(`banco indisponível (tentativa ${tentativa}): ${dica}. Tentando de novo em ${espera}s…`);
+      await new Promise(r => setTimeout(r, espera * 1000));
+    }
+  }
+}
+
 async function main() {
   exigir('token', 'databaseUrl');
-  await db.migrar();
+  await conectarBanco();
   router.carregar();
 
   const client = new Client({

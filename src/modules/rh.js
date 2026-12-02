@@ -6,6 +6,7 @@ const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
 const dc = require('../core/discord');
 const { ts } = require('../core/time');
+const rede = require('./rede');
 
 const PADRAO = {
   titulo: 'Alistamento aberto',
@@ -43,18 +44,19 @@ async function painel(ctx) {
   ]), { efemero: true });
 }
 
-function painelPublico(cfg) {
+function painelPublico(cfg, naRede = false) {
   return kit.msg(kit.painel('rh', [
     kit.galeria(cfg.painel_banner || T.banner('rh')),
     kit.texto(`# ${cfg.painel_titulo || PADRAO.titulo}\n${cfg.painel_desc || PADRAO.desc}`),
     kit.sep(),
     kit.texto('**Como funciona**\n`1` Clique em **Iniciar alistamento** e preencha a ficha\n`2` A equipe analisa o seu pedido\n`3` Você recebe a resposta por mensagem direta'),
     kit.linha(kit.botao({ id: 'rh:abrir', rotulo: 'Iniciar alistamento', estilo: 'primario', emoji: 'rh' })),
+    naRede ? kit.texto(`-# ${T.e('rede')} Facção protegida pela **Rede KodaFive**: toda ficha é conferida na lista de traidores das facções da rede.`) : null,
     kit.rodape(cfg.painel_rodape || cfg.nome_faccao),
   ]));
 }
 
-function fichaCard(f, user, { decisao } = {}) {
+function fichaCard(f, user, { decisao, alertaRede } = {}) {
   const r = f.respostas || {};
   const cor = f.status === 'aprovado' ? 0x10B981 : f.status === 'reprovado' ? 0xEF4444 : T.MODULOS.rh.cor;
   const selo = { pendente: '🟡 Aguardando análise', aprovado: '🟢 Aprovado', reprovado: '🔴 Reprovado' }[f.status] || f.status;
@@ -71,13 +73,15 @@ function fichaCard(f, user, { decisao } = {}) {
       r.faccao_antes ? kit.campo('Já fez parte de facção', r.faccao_antes === 'sim' ? 'Sim' : 'Não') : null,
       kit.campo('Experiência', f.experiencia.slice(0, 900)),
     ].filter(Boolean).join('\n')),
+    alertaRede ? kit.sep() : null,
+    alertaRede ? rede.blocoAlerta(alertaRede, { titulo: `🚨 Candidato registrado na Rede KodaFive • ${alertaRede.total === 1 ? '1 ocorrência' : `${alertaRede.total} ocorrências`}` }) : null,
     decisao ? kit.sep() : null,
     decisao ? kit.texto(decisao) : null,
     f.status === 'pendente' ? kit.linha(
       kit.botao({ id: `rh:aprovar:${f.id}`, rotulo: 'Aprovar', estilo: 'sucesso', emoji: 'ok' }),
       kit.botao({ id: `rh:reprovar:${f.id}`, rotulo: 'Reprovar', estilo: 'perigo', emoji: 'erro' }),
     ) : null,
-  ], { cor }), { mencoes: { parse: [] } });
+  ], { cor: alertaRede && f.status === 'pendente' ? 0xD946EF : cor }), { mencoes: { parse: [] } });
 }
 
 const formatarApelido = (formato, nome, id) =>
@@ -96,7 +100,7 @@ async function aprovar(ctx, id) {
   } else avisos.push('o candidato não está mais no servidor');
   if (f.recrutador_id) await db.query('INSERT INTO ranking_recrutadores (guild_id, user_id, pontos) VALUES ($1,$2,1) ON CONFLICT (guild_id, user_id) DO UPDATE SET pontos = ranking_recrutadores.pontos + 1', [ctx.gid, f.recrutador_id]);
   cfgRepo.auditar(ctx.gid, ctx.uid, 'rh.aprovar', f.user_id);
-  await ctx.atualizar(fichaCard(f, m?.user, { decisao: `✅ Aprovado por <@${ctx.uid}> ${ts(new Date(), 'R')}${avisos.length ? `\n-# ⚠️ ${avisos.join(' • ')}` : ''}` }));
+  await ctx.atualizar(fichaCard(f, m?.user, { alertaRede: await rede.alertaPara(ctx.gid, f.user_id), decisao: `✅ Aprovado por <@${ctx.uid}> ${ts(new Date(), 'R')}${avisos.length ? `\n-# ⚠️ ${avisos.join(' • ')}` : ''}` }));
 }
 
 async function reprovar(ctx, id, motivo) {
@@ -106,7 +110,7 @@ async function reprovar(ctx, id, motivo) {
   const m = await dc.membro(ctx.guild, f.user_id);
   if (m) dc.dm(m.user, kit.msg(kit.painel('rh', [kit.texto(`## Sua ficha não foi aprovada\nFacção **${cfg.nome_faccao || ctx.guild.name}**.${motivo ? `\n**Motivo:** ${motivo}` : ''}\nVocê pode tentar de novo mais tarde.`), kit.rodape()], { cor: 0xEF4444 })));
   cfgRepo.auditar(ctx.gid, ctx.uid, 'rh.reprovar', f.user_id);
-  await ctx.atualizar(fichaCard(f, m?.user, { decisao: `⛔ Reprovado por <@${ctx.uid}> ${ts(new Date(), 'R')}${motivo ? `\n**Motivo:** ${motivo}` : ''}` }));
+  await ctx.atualizar(fichaCard(f, m?.user, { alertaRede: await rede.alertaPara(ctx.gid, f.user_id), decisao: `⛔ Reprovado por <@${ctx.uid}> ${ts(new Date(), 'R')}${motivo ? `\n**Motivo:** ${motivo}` : ''}` }));
 }
 
 const modalReprovar = (id) => kit.modal({ id: `rh:reprovar_ok:${id}`, titulo: 'Reprovar ficha', campos: [
@@ -115,7 +119,7 @@ const modalReprovar = (id) => kit.modal({ id: `rh:reprovar_ok:${id}`, titulo: 'R
 
 module.exports = {
   nome: 'rh',
-  painel, painelPublico,
+  painel, painelPublico, fichaCard,
   legado: [
     [/^btn_abrir_modal_novato$/, 'rh:abrir'],
     [/^btn_aprovar_(\d+)$/, (m) => `rh:aprovar_u:${m[1]}`],
@@ -147,7 +151,7 @@ module.exports = {
         const f = await db.one(`INSERT INTO recrutamento (guild_id, user_id, passaporte, experiencia, nome_rp, recrutador_id, status, respostas)
           VALUES ($1,$2,$3,$4,$5,$6,'pendente',$7) RETURNING *`,
         [ctx.gid, ctx.uid, ctx.campo('passaporte'), ctx.campo('exp'), ctx.campo('nome'), rec && rec.id !== ctx.uid && !rec.bot ? rec.id : null, JSON.stringify({ faccao_antes: ctx.escolha('antes') })]);
-        const enviada = await dc.enviar(ctx.client, cfg.canal_rh_id, fichaCard(f, ctx.i.user));
+        const enviada = await dc.enviar(ctx.client, cfg.canal_rh_id, fichaCard(f, ctx.i.user, { alertaRede: await rede.alertaPara(ctx.gid, ctx.uid) }));
         if (!enviada) {
           await db.query('DELETE FROM recrutamento WHERE id = $1', [f.id]);
           return ctx.erro('Não consegui entregar sua ficha à equipe. Avise a administração: o canal de fichas está sem permissão para o bot.');
@@ -217,7 +221,7 @@ module.exports = {
     publicar_ok: {
       run: async (ctx) => {
         const cfg = await ctx.cfg();
-        const m = await dc.enviar(ctx.client, ctx.valores[0], painelPublico(cfg));
+        const m = await dc.enviar(ctx.client, ctx.valores[0], painelPublico(cfg, !!(await rede.participa(ctx.gid))));
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira se o bot pode ver e enviar mensagens nele.');
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Painel publicado em <#${ctx.valores[0]}>.`);

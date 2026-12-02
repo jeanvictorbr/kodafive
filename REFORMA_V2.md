@@ -147,3 +147,176 @@ Peças em `assets/`:
    - aplica as migrações sozinho (não apaga nada);
    - publica os comandos;
    - envia os emojis.
+
+---
+
+## 02/12/2026: no ar
+- Rodando na Discloud: 16 servidores, 1.729 membros, ping 17 ms, 31 emojis e 7 comandos publicados.
+- RAM em 103 MB num plano de 100 MB. Subir para 256 MB ou deixar os caches mais enxutos.
+- Correções depois do lançamento:
+  - o bot espera o banco com mensagem clara (antes reiniciava em loop);
+  - a multa confirma na hora e a DM vai em segundo plano (antes levava 3,9 s).
+
+## Próximas funções (escolhidas pelo dono, 02/12)
+
+### 1. Rede KodaFive (opcional por servidor) — FEITA, ver abaixo
+- Cada facção decide se entra na rede (desligado por padrão). Só quem entrou vê e alimenta a lista.
+- Quando alguém é **expulso por traição** (pelo Tribunal ou pelo RH), a liderança pode marcar "compartilhar na rede".
+  - Fica guardado: ID do Discord, motivo curto e data.
+  - **O nome da facção que denunciou não é mostrado.**
+- Quando alguém entra num servidor da rede, ou envia uma ficha de alistamento, o recrutador vê o alerta "⚠️ registrado na Rede KodaFive (N ocorrências)".
+- Proteção contra abuso:
+  - limite de registros por facção por dia;
+  - o membro pode contestar e a remoção passa pelo dev;
+  - o registro expira em 90 dias;
+  - tudo fica na auditoria.
+- Banco: tabelas `rede_membros` (facções que participam) e `rede_registros`, com índice por `user_id`.
+- Painel: módulo novo "Rede" na Central, com o selo da rede em destaque.
+
+### 2. Boletim em imagem
+- Além do texto, o boletim semanal gera um **card 1080×1350** (feed do Instagram) e um **1080×1920** (story/TikTok).
+  - Nome e ícone da facção, Índice de Saúde, horas, farm, destaque da semana com avatar e o top 3.
+  - Marca KodaFive discreta no rodapé, que funciona como propaganda grátis.
+- Geração no servidor: `@napi-rs/canvas` ou SVG renderizado com `resvg`. Leve e sem Chrome, para caber na RAM da Discloud.
+- O card vai anexado no boletim, mais um botão "Baixar card" no painel do Boletim.
+- Modelo visual: mesmo tema dos banners (noir tático, cor da facção).
+
+### 3. Promoção automática — FEITA, ver abaixo
+- A liderança define as regras por cargo, por exemplo:
+  - Soldado → Cabo: 20 h de ponto + 500 de farm no mês + sem suspensão ativa.
+  - Até 10 regras, em ordem de hierarquia.
+- Todo dia às 12h o bot confere quem bateu os requisitos e manda no canal da liderança: "<membro> cumpriu os requisitos para Cabo".
+  - Botões **Promover** (troca o cargo, aplica a tag e avisa por DM), **Adiar 7 dias** e **Recusar**.
+- Nunca promove sozinho: sempre com aprovação, em um clique.
+- Usa os dados que já existem: ponto, farm, conduta e XP.
+- O histórico de promoções aparece no Dossiê.
+
+---
+
+## 02/12/2026: Rede KodaFive pronta (falta subir)
+
+### O que a facção vê
+- **Central › Rede KodaFive** (módulo grátis, sem Premium):
+  - entrar e sair da rede;
+  - canal dos alertas;
+  - consultar uma pessoa;
+  - **varrer o servidor inteiro** numa consulta só;
+  - registrar alguém;
+  - "Nossos registros", com a opção de retirar.
+- **Tribunal › Expulsar** (novo). É o 5º clique-direito em membro, o máximo que o Discord permite. No mesmo formulário:
+  - escolhe o que fazer: tirar todos os cargos, expulsar do servidor ou banir (o ban funciona mesmo com a pessoa fora do servidor);
+  - escolhe se compartilha na rede e em qual categoria;
+  - escreve um resumo curto, se quiser.
+  - O membro recebe a DM **antes** de ser removido.
+- **Os alertas aparecem em 3 lugares:**
+  1. Quando um registrado **entra no servidor**: card no canal da rede, com o botão "Abrir dossiê".
+  2. Na **ficha de alistamento**: a ficha chega roxa, com "Candidato registrado na Rede".
+  3. No **Dossiê**: alerta ou "Nada consta", e o botão "Registrar na Rede".
+- O painel público de alistamento mostra "Facção protegida pela Rede KodaFive" (isso também afasta traidor).
+- Categorias: 🗡️ Traição ou vazamento • 💰 Golpe ou roubo de itens • 🕵️ Infiltrado • ⚠️ Outro (exige resumo).
+
+### Proteção contra abuso
+- Só entra na rede servidor com **15 membros ou mais** (barra servidor falso criado só pra difamar).
+- Cada facção registra no máximo **5 por dia**, e só quem **passou pela facção**: membro atual, ficha, ponto ou punição.
+- Uma facção não registra a mesma pessoa duas vezes, mas facções diferentes somam ocorrências.
+- O resumo é limpo antes de salvar: sem links, menções nem formatação. No máximo 140 caracteres.
+- **A origem nunca sai do banco para as outras facções.** Só o dev vê quem registrou, na tela da contestação.
+- Expira em **90 dias**. Uma tarefa diária às 4h10 marca os vencidos.
+- **Contestação**: a pessoa recebe DM com o botão "Contestar" ou usa `/rede` em qualquer servidor. Pode contestar uma vez por registro.
+  - A análise fica no **/dev › Rede**: remover, manter ou remover e bloquear a facção. Bloquear tira a facção da rede e apaga os registros dela.
+  - O dev é avisado pelo webhook, e o /dev mostra o número de contestações pendentes.
+- Tudo vai para a `auditoria`: entrar, sair, canal, registrar, retirar, contestar, decisões e bloqueios.
+
+### Técnico
+- Migração `003_rede.sql`:
+  - tabela `rede_membros`;
+  - tabela `rede_registros`, com índice por `user_id` e índice único (pessoa, facção) só nos registros vigentes;
+  - tabela `rede_contestacoes`, com uma contestação por registro.
+- O roteador aceita interação por **DM** só nas rotas marcadas com `dm: true`. Hoje só a contestação usa.
+- Novo evento `guildMemberAdd`. A participação fica em cache de 60 s, então quem não está na rede não gasta consulta.
+- Identidade: banner `banners/rede.jpg`, emoji `emoji/rede.png` (enviado sozinho no próximo start) e `logo/rede-selo.png`. Cor `#D946EF`.
+- `npm test`: **182 interações** (antes 146), nenhum problema. Cobre o fluxo inteiro, inclusive vazamento de origem, limite diário, contestação por DM e bloqueio.
+
+### Para subir
+1. Commit e push na `main`. Banner, selo e emoji são lidos do GitHub.
+2. Atualizar na Discloud. A migração roda sozinha e o comando `/rede` mais o "Expulsar" são publicados no start.
+3. Política de privacidade do bot: acrescentar uma linha dizendo que a Rede guarda o ID do Discord, a categoria e o resumo por 90 dias, e como contestar.
+
+
+---
+
+## 02/12/2026: Promoção automática pronta (falta subir)
+
+### Como funciona
+- **Central › Promoção Automática** (Premium). Até 10 regras, mostradas na ordem da hierarquia.
+- Cada regra vai de um cargo para outro (ex.: Soldado → Cabo) e tem metas:
+  - horas de ponto em 30 dias;
+  - farm validado em 30 dias;
+  - nível de XP;
+  - dias no servidor;
+  - conduta: limpa (sem suspensão e sem advertência em 30 dias), só sem suspensão, ou não contar.
+- **Todo dia às 12h** o bot confere a facção inteira. Busca os números de todos de uma vez (4 consultas no total, não uma por membro) e manda no canal da liderança um card por pessoa:
+  - progresso em cada meta;
+  - botões **Promover**, **Adiar 7 dias** e **Recusar** (com motivo).
+- **Promover** faz, com um clique:
+  - dá o cargo novo e tira o anterior (dá para manter os dois);
+  - aplica a tag de cargo;
+  - manda DM de parabéns;
+  - publica no canal de anúncio, se estiver ligado.
+- **Nunca promove sozinho.** Quem decide é a administração ou o cargo aprovador escolhido.
+- Regras anti-repetição:
+  - quem tem sugestão aguardando não recebe outra;
+  - adiado volta em 7 dias;
+  - recusado não volta para o mesmo cargo por 30 dias;
+  - no máximo 15 cards por conferência.
+- Se o membro sai do servidor, o card dele se fecha sozinho.
+
+### Novidades que nenhum bot de facção tem
+- **"Quem está perto":** lista quem já bateu as metas e quem está **quase lá** (75% ou mais), para a liderança cobrar. Nada é enviado.
+- **Tela da regra:** ranking "mais perto de subir", com barra de progresso.
+- **/perfil:** cada membro vê a **própria barra até o próximo cargo**, meta por meta. Gamificação sem esforço da liderança.
+- **Anúncio público** da promoção, com as metas batidas: reconhecimento na frente de todos.
+- **Dossiê:** mostra as últimas promoções.
+
+### Técnico
+- Migração `004_promocao.sql`: tabelas `promo_config`, `promo_regras` (uma regra por cargo de origem) e `promo_sugestoes` (histórico, com índice único "uma pendente por membro").
+- A promoção é atômica. Se dois líderes clicarem juntos, só um promove. Se o cargo não puder ser entregue, a sugestão volta para pendente com a explicação.
+- As decisões do card funcionam mesmo se o Premium vencer. O painel e a conferência diária exigem Premium.
+- Arte nova: `banners/promocao.jpg` e `emoji/promocao.png` (insígnia: estrela + 2 divisas). Cor `#84CC16`.
+- `npm test`: **216 interações**, nenhum problema.
+
+## 02/12/2026: Boletim em imagem + Laboratório (subido junto com Rede e Promoção)
+
+### Boletim em imagem
+- Todo boletim (prévia, "Publicar agora" e o da segunda às 10h) agora sai com um **card em imagem no topo**, gerado na hora, e o resumo em texto embaixo.
+- Botão novo **"Baixar cards (feed e story)"**: manda o **feed 1080×1350** (Instagram) e o **story 1080×1920** (story, TikTok, status) para a liderança postar nas redes.
+- O card pega a **cor do ícone do servidor** sozinho. Mostra:
+  - medidor do índice de saúde;
+  - horas e farm, com a variação contra a semana anterior;
+  - membros ativos e novos;
+  - destaque da semana com a foto;
+  - top 3 de farm (ou de horas, se não tiver farm).
+- Motor: `src/ui/cartao.js` com `@napi-rs/canvas`. Só carrega na primeira imagem (+28 MB de RAM). Fontes Barlow (licença OFL) em `assets/fonts`, porque o servidor Linux não tem as fontes do Windows. As imagens só são baixadas do CDN do Discord, com limite de 5 s.
+- Se a imagem falhar, o boletim em texto sai do mesmo jeito. Na segunda, os servidores são processados **um por vez**, para controlar a memória.
+- Discloud: `RAM=200` (o plano passou de 200 MB).
+
+### Laboratório (só dev)
+- **/dev › Laboratório:** dispara **no canal em que você está** um exemplo de cada função nova, com o visual real:
+  - Rede: alerta de entrada, ficha com alerta, aviso no privado;
+  - Tribunal: card de expulsão;
+  - Promoção: sugestão, anúncio público, parabéns no privado, barra no /perfil;
+  - Boletim: a semana real deste servidor e os cards com dados de exemplo.
+- Dá para escolher vários pelo menu, usar **"Rodar todos aqui"** ou **"Testar as DMs no meu privado"**.
+- Segurança dos testes:
+  - os dados são de exemplo;
+  - **todos os botões vêm desligados**;
+  - **ninguém é mencionado**;
+  - nada é gravado no banco;
+  - cada post leva o carimbo "🧪 Laboratório • só um teste".
+- Para tornar isso possível, os cards viraram funções exportadas e reaproveitáveis: `rede.cardAlerta`/`cardAvisoDM`, `tribunal.cardPunicao`, `rh.fichaCard`, `promocao.cardSugestao`/`cardAnuncio`/`cardParabens`.
+- `npm test`: **222 interações**, nenhum problema (cobre prévia com imagem, cards feed + story, publicação com imagem, o lab postando tudo desligado e sem menção, e o lab bloqueado para quem não é dev).
+
+### Para subir
+1. Na Discloud, atualizar o app pelo GitHub (ou enviar o zip). As migrações 003 e 004 rodam sozinhas na largada.
+2. Conferir no /dev se a RAM ficou abaixo de 200 MB depois do primeiro boletim em imagem.
+3. Política de privacidade do bot: acrescentar uma linha sobre a Rede KodaFive (registro de ID + motivo por 90 dias, com contestação).

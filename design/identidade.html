@@ -19,7 +19,9 @@ const MOD = {
   farm:      ['#F59E0B', 'Metas de Farm', 'Produção da facção'],
   plantao:   ['#06B6D4', 'Escala de Plantão', 'Cobertura da liderança'],
   tribunal:  ['#EF4444', 'Tribunal', 'Disciplina e conduta'],
+  rede:      ['#D946EF', 'Rede KodaFive', 'Inteligência entre facções'],
   xp:        ['#A855F7', 'Patentes', 'Progresso dos membros'],
+  promocao:  ['#84CC16', 'Promoções', 'Mérito reconhecido'],
   tags:      ['#64748B', 'Tags de Cargo', 'Identificação automática'],
   faq:       ['#14B8A6', 'Respostas', 'Atendimento automático'],
   aliancas:  ['#EAB308', 'Diplomacia', 'Alianças e rivais'],
@@ -66,6 +68,8 @@ const IC = {
   ok: '<path d="m5 12.6 4.6 4.6L19 7.4"/>',
   erro: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   canal: '<path d="M9.6 3.5 7.4 20.5M16.6 3.5l-2.2 17M4.5 9h16M3.5 15h16"/>',
+  promocao: '<path d="m5.5 15 6.5-4.4 6.5 4.4M5.5 20.4l6.5-4.4 6.5 4.4"/><path d="m12 1.8 1.25 2.55 2.8.4-2.03 1.98.48 2.8L12 8.2l-2.5 1.33.48-2.8L7.95 4.75l2.8-.4z" fill="currentColor" stroke-width="1.2"/>',
+  rede: '<circle cx="12" cy="4.8" r="2.3"/><circle cx="4.6" cy="18.4" r="2.3"/><circle cx="19.4" cy="18.4" r="2.3"/><circle cx="12" cy="13" r="2.1" fill="currentColor"/><path d="M12 7.1v3.8M10.2 14.2l-3.7 2.7M13.8 14.2l3.7 2.7M6.9 18.4h10.2"/>',
   cargo: '<path d="M12 3 19.5 6v6c0 4.4-3.1 7.8-7.5 9-4.4-1.2-7.5-4.6-7.5-9V6z"/><path d="m9 12 2.2 2.2L15.4 10"/>',
 };
 const EXTRA = { ok: '#10B981', erro: '#EF4444' };
@@ -193,6 +197,17 @@ const pecas = {
         ${emblema(230)}<div>${wordmark(150)}<div class="tag" style="font-size:24px;color:#C4B5FD;margin-top:16px">Gestão de facção • nível profissional</div></div></div></div>`,
 };
 for (const m of Object.keys(MOD)) pecas[`banner-${m}`] = () => banner(m);
+pecas['selo-rede'] = () => {
+  const c = '#D946EF';
+  return `<div class="peca" style="width:512px;height:512px">
+    <div style="position:absolute;inset:0;background:radial-gradient(48% 48% at 50% 46%, ${c}66 0%, ${c}22 45%, transparent 72%)"></div>
+    <div style="position:absolute;left:50%;top:44%;transform:translate(-50%,-50%)">${selo('rede', 330, c)}</div>
+    <div style="position:absolute;left:50%;bottom:44px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:12px 30px 10px;border-radius:14px;
+      background:linear-gradient(180deg,#1a0b2e,#0b0618);border:3px solid ${c};box-shadow:0 0 28px ${c}88">
+      ${emblema(54, { brilho: false })}
+      <div class="display" style="font-size:52px;background:linear-gradient(180deg,#fff,#F5D0FE);-webkit-background-clip:text;color:transparent">Rede</div>
+    </div></div>`;
+};
 
 // emoji do app: ladrilho com gradiente da cor + ícone branco (lê bem no tema claro e escuro)
 function emoji(nome) {

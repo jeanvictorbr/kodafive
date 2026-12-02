@@ -19,10 +19,12 @@ function gerarChave() {
 
 async function inicio(ctx) {
   const c = ctx.client;
-  const [vip, keys, gratis] = await Promise.all([
+  const [vip, keys, gratis, rede] = await Promise.all([
     db.one("SELECT COUNT(*)::int AS n FROM server_config WHERE is_vip = true AND (vip_expira_em IS NULL OR vip_expira_em > NOW())"),
     db.one('SELECT COUNT(*) FILTER (WHERE NOT usada)::int AS livres, COUNT(*)::int AS total FROM vip_keys'),
     cfgRepo.global('modo_gratuito'),
+    db.one(`SELECT (SELECT COUNT(*)::int FROM rede_membros WHERE ativo AND NOT bloqueado) AS faccoes,
+      (SELECT COUNT(*)::int FROM rede_contestacoes WHERE status = 'pendente') AS pendentes`),
   ]);
   const membros = c.guilds.cache.reduce((s, g) => s + (g.memberCount || 0), 0);
   const mem = process.memoryUsage();
@@ -34,6 +36,7 @@ async function inicio(ctx) {
       `💎 **${vip.n}** com Premium • 🔑 **${keys.livres}** chaves livres (de ${keys.total})`,
       `🧠 ${Math.round(mem.rss / 1048576)} MB de RAM • 📶 ${c.ws.ping} ms • ⏱️ ${duracao(process.uptime() * 1000)} no ar`,
       `🎁 Modo gratuito: ${gratis === 'true' ? '**ligado** (Premium liberado para todos)' : 'desligado'}`,
+      `🌐 Rede: **${rede.faccoes}** facções${rede.pendentes ? ` • 📝 **${rede.pendentes}** contestações esperando você` : ''}`,
     ].join('\n')),
     kit.sep(),
     kit.linha(
@@ -45,6 +48,8 @@ async function inicio(ctx) {
     kit.linha(
       kit.botao({ id: 'dev:exportar', rotulo: 'Exportar backup', emoji: { name: '📦' } }),
       kit.botao({ id: 'dev:importar', rotulo: 'Importar backup', emoji: { name: '📥' } }),
+      kit.botao({ id: 'rede:dev', rotulo: rede.pendentes ? `Rede (${rede.pendentes} contestações)` : 'Rede', estilo: rede.pendentes ? 'primario' : 'secundario', emoji: 'rede' }),
+      kit.botao({ id: 'lab:inicio', rotulo: 'Laboratório', emoji: { name: '🧪' } }),
     ),
   ]), { efemero: true });
 }

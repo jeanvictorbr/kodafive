@@ -13,9 +13,10 @@ r avatar 1024 1024 assets/logo/avatar.png
 r icone 512 512 assets/logo/kodafive-icone.png
 r logo 1400 420 assets/logo/kodafive-logo.png
 r perfil 1360 480 assets/logo/banner-perfil.png
-for m in qg rh ponto farm plantao tribunal xp tags faq aliancas alerta expurgo sugestoes boletim saude organo vip dev; do
+r selo-rede 512 512 assets/logo/rede-selo.png
+for m in qg rh ponto farm plantao tribunal rede xp promocao tags faq aliancas alerta expurgo sugestoes boletim saude organo vip dev; do
   r banner-$m 1500 450 assets/banners/$m.png
 done
-for e in qg rh ponto farm plantao tribunal xp tags faq aliancas alerta expurgo sugestoes boletim saude organo vip dev voltar editar publicar ranking relogio alvo adicionar remover atualizar ok erro canal cargo; do
+for e in qg rh ponto farm plantao tribunal rede xp promocao tags faq aliancas alerta expurgo sugestoes boletim saude organo vip dev voltar editar publicar ranking relogio alvo adicionar remover atualizar ok erro canal cargo; do
   r emoji-$e 128 128 assets/emoji/$e.png
 done

@@ -90,7 +90,7 @@ const mkCanal = (id) => canais.get(id) || canais.set(id, {
   messages: { fetch: async () => null },
 }).get(id);
 
-const roles = new Map([['r1', { id: 'r1', name: 'Liderança', position: 10 }], ['r2', { id: 'r2', name: 'Membro', position: 5 }], ['r3', { id: 'r3', name: 'Suspenso', position: 1 }]]);
+const roles = new Map([['r1', { id: 'r1', name: 'Liderança', position: 10 }], ['r2', { id: 'r2', name: 'Membro', position: 5 }], ['r3', { id: 'r3', name: 'Suspenso', position: 1 }], ['r4', { id: 'r4', name: 'Cabo', position: 6 }]]);
 const mkUser = (id, nome) => ({ id, bot: false, username: nome, globalName: nome, tag: nome, displayAvatarURL: () => `https://cdn/${id}.png`, send: async () => ({}) });
 function mkMembro(id, nome, cargos) {
   const rc = new Map(cargos.map(r => [r, roles.get(r)]));
@@ -99,16 +99,18 @@ function mkMembro(id, nome, cargos) {
     id, user: mkUser(id, nome), displayName: nome, nickname: null, manageable: true, partial: false,
     joinedAt: new Date(Date.now() - 90 * 86_400_000), joinedTimestamp: Date.now() - 90 * 86_400_000,
     permissions: { has: () => id === 'u1' },
-    roles: { cache: rc, add: async (r) => rc.set(r, roles.get(r)), remove: async (r) => rc.delete(r) },
+    roles: { cache: rc, add: async (r) => rc.set(r, roles.get(r)), remove: async (r) => [].concat(r).forEach(x => rc.delete(x)) },
     setNickname: async function (n) { this.nickname = n; },
+    kick: async function () { this.expulso = true; },
   };
 }
 const membros = new Map([['u1', mkMembro('u1', 'Chefe', ['r1', 'r2'])], ['u2', mkMembro('u2', 'Novato', ['r2'])], ['u3', mkMembro('u3', 'Sumido', ['r2'])]]);
 const guild = {
   id: 'g1', name: 'Facção Teste', ownerId: 'u1', memberCount: membros.size, iconURL: () => null,
   roles: { cache: roles },
-  members: { cache: membros, fetch: async (x) => (typeof x === 'string' ? membros.get(x) : membros) },
+  members: { cache: membros, fetch: async (x) => (typeof x === 'string' ? membros.get(x) : membros), ban: async (id) => { banidos.add(id); } },
 };
+const banidos = new Set();
 const client = {
   user: { id: 'bot', tag: 'KodaFive#0001' },
   guilds: { cache: Object.assign(new Map([['g1', guild]]), { reduce: (f, i) => [...[guild]].reduce(f, i) }) },
@@ -118,11 +120,11 @@ const client = {
 };
 for (const m of membros.values()) m.guild = guild, m.client = client;
 
-function interacao({ tipo, id, valores = [], campos = {}, comando, uid = 'u1', alvo, msg }) {
+function interacao({ tipo, id, valores = [], campos = {}, comando, uid = 'u1', alvo, msg, dm = false }) {
   const m = membros.get(uid);
   const resp = [];
   const i = {
-    client, guild, guildId: 'g1', user: m.user, member: m, customId: id, commandName: comando, values: valores,
+    client, guild: dm ? null : guild, guildId: dm ? null : 'g1', channelId: 'c-atual', user: m.user, member: dm ? null : m, customId: id, commandName: comando, values: valores,
     replied: false, deferred: false, resp,
     isRepliable: () => true, isAutocomplete: () => false,
     isChatInputCommand: () => tipo === 'comando', isContextMenuCommand: () => tipo === 'contexto',
@@ -198,7 +200,7 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
 
   // Central e todos os módulos
   await clicar('/kodafive', { tipo: 'comando', comando: 'kodafive' });
-  const { MENU } = { MENU: ['rh', 'ponto', 'farm', 'plantao', 'tribunal', 'xp', 'tags', 'alerta', 'saude', 'boletim', 'organo', 'expurgo', 'faq', 'aliancas', 'sugestoes', 'vip'] };
+  const { MENU } = { MENU: ['rh', 'ponto', 'farm', 'plantao', 'tribunal', 'rede', 'xp', 'promocao', 'tags', 'alerta', 'saude', 'boletim', 'organo', 'expurgo', 'faq', 'aliancas', 'sugestoes', 'vip'] };
   let i = await clicar('qg:ir boletim sem premium', { tipo: 'menu', id: 'qg:ir', valores: ['boletim'], msg: {} });
   assert(texto(i).includes('Recurso Premium'), 'módulo premium deveria mostrar oferta');
   await clicar('/dev', { tipo: 'comando', comando: 'dev' });
@@ -345,12 +347,161 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   await clicar('sugestoes:analise', { tipo: 'botao', id: `btn_sug_analisar_${sug.id}`, msg: {} });
   await clicar('sugestoes:aprovar', { tipo: 'botao', id: `sugestoes:decidir:aprovada:${sug.id}`, msg: {} });
   await clicar('sugestoes:publicar_ok', { tipo: 'menu', id: 'sugestoes:publicar_ok', valores: ['c-sp'], msg: {} });
-  await clicar('boletim:previa', { tipo: 'botao', id: 'boletim:previa', msg: {} });
+  i = await clicar('boletim:previa', { tipo: 'botao', id: 'boletim:previa', msg: {} });
+  assert(i.resp.some(([, p]) => p?.files?.[0]?.name === 'boletim.png' && Buffer.isBuffer(p.files[0].attachment)), 'prévia do boletim sem card em imagem');
+  i = await clicar('boletim:cards', { tipo: 'botao', id: 'boletim:cards', msg: {} });
+  assert(i.resp.some(([, p]) => p?.files?.length === 2), 'boletim:cards sem feed + story');
   await clicar('boletim:agora', { tipo: 'botao', id: 'boletim:agora', msg: {} });
+  assert(enviados.filter(e => e.id === 'c-bol').pop()?.p?.files?.length === 1, 'boletim publicado sem imagem');
   await clicar('boletim:alternar', { tipo: 'botao', id: 'boletim:alternar', msg: {} });
   await clicar('organo:cargos', { tipo: 'menu', id: 'organo:cargos', valores: ['r1', 'r2'], msg: {} });
   await clicar('organo:publicar_ok', { tipo: 'menu', id: 'organo:publicar_ok', valores: ['c-org'], msg: {} });
   i = await clicar('saude:painel', { tipo: 'botao', id: 'saude:painel', msg: {} });
+
+  // Rede KodaFive
+  const rede = router.modulos.find(m => m.nome === 'rede');
+  await clicar('rede:entrar', { tipo: 'botao', id: 'rede:entrar', msg: {} });
+  i = await clicar('rede:entrar_ok servidor pequeno', { tipo: 'botao', id: 'rede:entrar_ok', msg: {} });
+  assert(texto(i).includes('pelo menos 15 membros'), 'servidor pequeno entrou na rede');
+  rede.LIMITES.minMembros = 2;
+  i = await clicar('rede:entrar_ok sem canal', { tipo: 'botao', id: 'rede:entrar_ok', msg: {} });
+  assert(texto(i).includes('canal dos alertas'), 'entrou na rede sem canal');
+  await clicar('rede:canal entrar', { tipo: 'menu', id: 'rede:canal:entrar', valores: ['c-rede'], msg: {} });
+  i = await clicar('rede:entrar_ok', { tipo: 'botao', id: 'rede:entrar_ok', msg: {} });
+  assert(texto(i).includes('Bem-vindos à rede'));
+  i = await clicar('rede:consultar_ok limpo', { tipo: 'menu', id: 'rede:consultar_ok', valores: ['u3'], msg: {} });
+  assert(texto(i).includes('Nada consta'));
+  i = await clicar('ctx Expulsar', { tipo: 'contexto', comando: 'Expulsar', alvo: 'u3' });
+  assert(texto(i).includes('Compartilhar na Rede'), 'modal de expulsão sem a opção da rede');
+  i = await clicar('tribunal expulsão + rede', { tipo: 'modal', id: 'tribunal:aplicar:expulsao:u3',
+    campos: { motivo: 'Vazou a localização do QG', acao: 'cargos', rede: 'traicao', resumo: 'passou o QG pro <@99> https://golpe.exemplo/x' } });
+  assert(texto(i).includes('Registrado na Rede'), 'expulsão não registrou na rede');
+  assert.equal(membros.get('u3').roles.cache.size, 0, 'cargos não retirados na expulsão');
+  const reg = await db.one("SELECT * FROM rede_registros WHERE user_id = 'u3'");
+  assert(reg && !/https|<@|golpe\.exemplo/.test(reg.resumo), `resumo não foi limpo: ${reg?.resumo}`);
+  i = await clicar('rede registro duplicado', { tipo: 'modal', id: 'rede:registrar_ok:u3', campos: { categoria: 'golpe', resumo: '' } });
+  assert(texto(i).includes('já tem um registro ativo'), 'registro duplicado passou');
+  i = await clicar('rede registro de estranho', { tipo: 'modal', id: 'rede:registrar_ok:u9', campos: { categoria: 'traicao', resumo: '' } });
+  assert(texto(i).includes('já passou pela facção'), 'registrou quem nunca passou pela facção');
+  i = await clicar('rede outro sem resumo', { tipo: 'modal', id: 'rede:registrar_ok:u2', campos: { categoria: 'outro', resumo: '' } });
+  assert(texto(i).includes('resumo curto'));
+  const vista = await rede.consultar('u3', 'g-outra');
+  assert(vista.total === 1 && !JSON.stringify(vista).includes('g1'), 'a origem do registro vazou para outra facção');
+  // alertas: entrada no servidor, ficha de alistamento e dossiê
+  const antes = enviados.length;
+  await rede.eventos.guildMemberAdd(membros.get('u3'));
+  assert(enviados.slice(antes).some(e => e.id === 'c-rede' && JSON.stringify(e.p).includes('Alerta da Rede')), 'alerta de entrada não enviado');
+  await clicar('rh:enviar registrado', { tipo: 'modal', id: 'rh:enviar', uid: 'u3', campos: { nome: 'Zé', passaporte: '9', exp: 'Quero voltar pra facção', antes: 'sim' } });
+  assert(JSON.stringify(enviados.filter(e => e.id === 'c-rh').pop().p).includes('Candidato registrado'), 'ficha sem alerta da rede');
+  i = await clicar('dossiê com alerta', { tipo: 'botao', id: 'tribunal:dossie:u3', msg: {} });
+  assert(texto(i).includes('Alerta da Rede') && texto(i).includes('expulsões'));
+  i = await clicar('rede:varrer', { tipo: 'botao', id: 'rede:varrer', msg: {} });
+  assert(texto(i).includes('<@u3>'), 'varredura não achou o registrado');
+  await clicar('rede:nossos', { tipo: 'botao', id: 'rede:nossos', msg: {} });
+  // a pessoa registrada contesta por DM; o dev decide
+  i = await clicar('/rede', { tipo: 'comando', comando: 'rede', uid: 'u3' });
+  assert(texto(i).includes(`Contestar #${reg.id}`));
+  i = await clicar('rede contestar alheio', { tipo: 'botao', id: `rede:contestar:${reg.id}`, uid: 'u2', dm: true, msg: {} });
+  assert(texto(i).includes('não existe mais'), 'contestou registro de outra pessoa');
+  i = await clicar('rede contestar DM', { tipo: 'botao', id: `rede:contestar:${reg.id}`, uid: 'u3', dm: true, msg: {} });
+  assert(i.resp[0][0] === 'modal', 'contestação por DM não abriu o formulário');
+  await clicar('rede contestar_ok DM', { tipo: 'modal', id: `rede:contestar_ok:${reg.id}`, uid: 'u3', dm: true, campos: { texto: 'Eu nunca passei a localização, foi outro membro. Tenho o clipe.' } });
+  assert.equal((await db.one('SELECT status FROM rede_registros WHERE id = $1', [reg.id])).status, 'contestado');
+  i = await clicar('rede contestar 2x', { tipo: 'botao', id: `rede:contestar:${reg.id}`, uid: 'u3', dm: true, msg: {} });
+  assert(texto(i).includes('em análise'));
+  i = await clicar('dm comum', { tipo: 'botao', id: 'qg:home', dm: true, msg: {} });
+  assert(texto(i).includes('dentro dos servidores'));
+  await clicar('/dev rede', { tipo: 'botao', id: 'rede:dev', msg: {} });
+  const cont = await db.one('SELECT id FROM rede_contestacoes LIMIT 1');
+  i = await clicar('rede:dev_cont', { tipo: 'menu', id: 'rede:dev_cont', valores: [String(cont.id)], msg: {} });
+  assert(texto(i).includes('só o dev vê'));
+  i = await clicar('rede dev por não-dev', { tipo: 'menu', id: 'rede:dev_cont', valores: [String(cont.id)], uid: 'u2', msg: {} });
+  assert(texto(i).includes('Acesso restrito'));
+  await clicar('rede:dev_decidir negar', { tipo: 'botao', id: `rede:dev_decidir:${cont.id}:negar`, msg: {} });
+  assert.equal((await db.one('SELECT status FROM rede_registros WHERE id = $1', [reg.id])).status, 'ativo');
+  // limite diário, expulsão com kick/ban, retirar, sair e bloqueio
+  rede.LIMITES.porDia = 1;
+  i = await clicar('rede limite diário', { tipo: 'modal', id: 'rede:registrar_ok:u2', campos: { categoria: 'golpe', resumo: '' } });
+  assert(texto(i).includes('Limite de 1'), 'limite diário não barrou');
+  rede.LIMITES.porDia = 5;
+  await clicar('tribunal expulsão kick', { tipo: 'modal', id: 'tribunal:aplicar:expulsao:u3', campos: { motivo: 'Reincidente', acao: 'kick', rede: 'nao' } });
+  assert(membros.get('u3').expulso, 'kick não aplicado');
+  await clicar('tribunal expulsão ban fora do servidor', { tipo: 'modal', id: 'tribunal:aplicar:expulsao:u9', campos: { motivo: 'Ban preventivo', acao: 'ban' } });
+  assert(banidos.has('u9'), 'ban não aplicado');
+  await clicar('rede:retirar', { tipo: 'menu', id: 'rede:retirar', valores: [String(reg.id)], msg: {} });
+  assert(!(await rede.consultar('u3')).total, 'registro retirado continua valendo');
+  await clicar('rede:sair', { tipo: 'botao', id: 'rede:sair', msg: {} });
+  await clicar('rede:sair_ok', { tipo: 'botao', id: 'rede:sair_ok', msg: {} });
+  assert(!(await rede.participa('g1')));
+  await clicar('rede:dev_bloquear', { tipo: 'menu', id: 'rede:dev_bloquear', valores: ['g1'], msg: {} });
+  i = await clicar('rede painel bloqueado', { tipo: 'menu', id: 'qg:ir', valores: ['rede'], msg: {} });
+  assert(texto(i).includes('foi removida da rede'));
+  await clicar('rede:dev_bloquear liberar', { tipo: 'menu', id: 'rede:dev_bloquear', valores: ['g1'], msg: {} });
+  console.log('✔ rede KodaFive');
+
+  // Promoção automática
+  const promo = router.modulos.find(m => m.nome === 'promocao');
+  i = await clicar('promocao ligar sem canal', { tipo: 'botao', id: 'promocao:alternar', msg: {} });
+  assert(texto(i).includes('canal das sugestões'));
+  await clicar('promocao:config canal', { tipo: 'menu', id: 'promocao:config', valores: ['canal_id'], msg: {} });
+  await clicar('promocao:salvar_cfg canal', { tipo: 'menu', id: 'promocao:salvar_cfg:canal_id', valores: ['c-promo'], msg: {} });
+  await clicar('promocao:salvar_cfg anúncio', { tipo: 'menu', id: 'promocao:salvar_cfg:canal_anuncio_id', valores: ['c-anuncio'], msg: {} });
+  await clicar('promocao:config anúncio', { tipo: 'menu', id: 'promocao:config', valores: ['canal_anuncio_id'], msg: {} });
+  await clicar('promocao:nova', { tipo: 'botao', id: 'promocao:nova', msg: {} });
+  await clicar('promocao:nova_de', { tipo: 'menu', id: 'promocao:nova_de', valores: ['r2'], msg: {} });
+  i = await clicar('promocao:nova_para mesmo cargo', { tipo: 'menu', id: 'promocao:nova_para:r2', valores: ['r2'], msg: {} });
+  assert(texto(i).includes('diferente do atual'));
+  i = await clicar('promocao:nova_para', { tipo: 'menu', id: 'promocao:nova_para:r2', valores: ['r4'], msg: {} });
+  assert(i.resp[0][0] === 'modal', 'modal de metas não abriu');
+  i = await clicar('promocao:salvar sem metas', { tipo: 'modal', id: 'promocao:salvar:r2:r4', campos: { horas: '', farm: '', nivel: '', dias: '', conduta: 'limpa' }, msg: {} });
+  assert(texto(i).includes('pelo menos uma meta'));
+  await clicar('promocao:salvar', { tipo: 'modal', id: 'promocao:salvar:r2:r4', campos: { horas: '', farm: '', nivel: '1', dias: '30', conduta: 'limpa' }, msg: {} });
+  const regra = await db.one("SELECT * FROM promo_regras WHERE cargo_de_id = 'r2'");
+  assert(regra && regra.dias_min === 30 && regra.nivel_min === 1, 'regra não salva');
+  i = await clicar('promocao:simular', { tipo: 'botao', id: 'promocao:simular', msg: {} });
+  assert(texto(i).includes('<@u1>') && texto(i).includes('Quase lá'), 'simulação sem os candidatos');
+  i = await clicar('promocao:regra', { tipo: 'menu', id: 'promocao:regra', valores: [String(regra.id)], msg: {} });
+  assert(texto(i).includes('Mais perto de subir'));
+  await clicar('promocao ligar', { tipo: 'botao', id: 'promocao:alternar', msg: {} });
+  i = await clicar('promocao:verificar', { tipo: 'botao', id: 'promocao:verificar', msg: {} });
+  assert(texto(i).includes('sugestão enviada'), 'sugestão não enviada');
+  assert(JSON.stringify(enviados.filter(e => e.id === 'c-promo').pop().p).includes('Pronto para promoção'));
+  i = await clicar('promocao:verificar de novo', { tipo: 'botao', id: 'promocao:verificar', msg: {} });
+  assert(texto(i).includes('Ninguém novo'), 'sugestão duplicada');
+  const sug1 = await db.one("SELECT id FROM promo_sugestoes WHERE user_id = 'u1'");
+  i = await clicar('promocao:promover sem permissão', { tipo: 'botao', id: `promocao:promover:${sug1.id}`, uid: 'u2', msg: {} });
+  assert(texto(i).includes('Acesso restrito'), 'membro comum promoveu');
+  i = await clicar('promocao:promover', { tipo: 'botao', id: `promocao:promover:${sug1.id}`, msg: {} });
+  assert(membros.get('u1').roles.cache.has('r4') && !membros.get('u1').roles.cache.has('r2'), 'cargos da promoção errados');
+  assert(enviados.some(e => e.id === 'c-anuncio'), 'anúncio público não enviado');
+  i = await clicar('promocao:promover 2x', { tipo: 'botao', id: `promocao:promover:${sug1.id}`, msg: {} });
+  assert(texto(i).includes('já foi decidida'));
+  i = await clicar('/perfil com progresso', { tipo: 'comando', comando: 'perfil', uid: 'u2' });
+  assert(texto(i).includes('Próxima promoção'), '/perfil sem progresso da promoção');
+  i = await clicar('dossiê com promoções', { tipo: 'botao', id: 'tribunal:dossie:u1', msg: {} });
+  assert(texto(i).includes('Promoções'));
+  await clicar('promocao:editar', { tipo: 'botao', id: `promocao:editar:${regra.id}`, msg: {} });
+  await clicar('promocao:salvar ignorar conduta', { tipo: 'modal', id: 'promocao:salvar:r2:r4', campos: { horas: '', farm: '', nivel: '1', dias: '30', conduta: 'ignorar' }, msg: {} });
+  await clicar('promocao:verificar u2', { tipo: 'botao', id: 'promocao:verificar', msg: {} });
+  let sug2 = await db.one("SELECT id FROM promo_sugestoes WHERE user_id = 'u2' AND status = 'pendente'");
+  assert(sug2, 'u2 não foi sugerido com conduta ignorada');
+  await clicar('promocao:adiar', { tipo: 'botao', id: `promocao:adiar:${sug2.id}`, msg: {} });
+  i = await clicar('promocao:verificar adiado', { tipo: 'botao', id: 'promocao:verificar', msg: {} });
+  assert(texto(i).includes('Ninguém novo'), 'adiado voltou antes do prazo');
+  await db.query("UPDATE promo_sugestoes SET adiado_ate = NOW() - INTERVAL '1 minute' WHERE status = 'adiado'");
+  await clicar('promocao:verificar após adiar', { tipo: 'botao', id: 'promocao:verificar', msg: {} });
+  sug2 = await db.one("SELECT id FROM promo_sugestoes WHERE user_id = 'u2' AND status = 'pendente'");
+  i = await clicar('promocao:recusar', { tipo: 'botao', id: `promocao:recusar:${sug2.id}`, msg: {} });
+  assert(i.resp[0][0] === 'modal');
+  await clicar('promocao:recusar_ok', { tipo: 'modal', id: `promocao:recusar_ok:${sug2.id}`, campos: { motivo: 'Ainda falta postura' }, msg: {} });
+  i = await clicar('promocao:verificar recusado', { tipo: 'botao', id: 'promocao:verificar', msg: {} });
+  assert(texto(i).includes('Ninguém novo'), 'recusado voltou antes de 30 dias');
+  await db.query("UPDATE promo_sugestoes SET decidido_em = NOW() - INTERVAL '31 days' WHERE status = 'recusado'");
+  await clicar('promocao:verificar após recusa', { tipo: 'botao', id: 'promocao:verificar', msg: {} });
+  await promo.eventos.guildMemberRemove({ id: 'u2', guild, client });
+  assert(!(await db.one("SELECT 1 AS x FROM promo_sugestoes WHERE user_id = 'u2' AND status = 'pendente'")), 'sugestão de quem saiu continuou pendente');
+  await clicar('promocao:remover', { tipo: 'botao', id: `promocao:remover:${regra.id}`, msg: {} });
+  console.log('✔ promoção automática');
 
   // Premium e dev
   await clicar('dev:gratis off', { tipo: 'botao', id: 'dev:gratis', msg: {} });
@@ -373,6 +524,29 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   bk.server_config.is_vip = true;
   await devMod.importar('g2', bk);
   assert(!(await db.one("SELECT is_vip FROM server_config WHERE guild_id = 'g2'")).is_vip, 'backup copiou Premium');
+  // Laboratório: posta exemplos no canal atual, tudo desligado e sem menção
+  await clicar('lab:inicio', { tipo: 'botao', id: 'lab:inicio', msg: {} });
+  let antesLab = enviados.length;
+  i = await clicar('lab:rodar 2', { tipo: 'menu', id: 'lab:rodar', valores: ['rede_alerta', 'promo_sugestao'], msg: {} });
+  assert(texto(i).includes('2** testes enviados'), 'lab:rodar não confirmou');
+  antesLab = enviados.length;
+  i = await clicar('lab:tudo', { tipo: 'botao', id: 'lab:tudo', msg: {} });
+  const labMods = router.modulos.find(m => m.nome === 'lab');
+  const postsLab = enviados.slice(antesLab).filter(e => e.id === 'c-atual');
+  assert(postsLab.length === Object.keys(labMods.TESTES).length, `lab:tudo postou ${postsLab.length}: ${texto(i).slice(0, 400)}`);
+  for (const e of postsLab) {
+    const j = JSON.stringify(e.p.components);
+    assert(j.includes('Laboratório'), 'post do lab sem carimbo de teste');
+    const ativos = []; (function ver(cs) { for (const c of cs || []) { if (c.custom_id && !c.disabled) ativos.push(c.custom_id); ver(c.components); if (c.accessory) ver([c.accessory]); } })(e.p.components);
+    assert(!ativos.length, 'componente ativo num post do lab: ' + ativos.join(', '));
+    assert(JSON.stringify(e.p.allowed_mentions) === '{"parse":[]}', 'post do lab pode mencionar');
+  }
+  assert(postsLab.some(e => e.p.files?.length === 2), 'lab sem cards do boletim');
+  i = await clicar('lab:dm', { tipo: 'botao', id: 'lab:dm', msg: {} });
+  assert(texto(i).includes('no seu privado'), 'lab:dm não confirmou');
+  i = await clicar('lab por não-dev', { tipo: 'botao', id: 'lab:tudo', uid: 'u2', msg: {} });
+  assert(texto(i).includes('Acesso restrito'), 'lab aberto para não-dev');
+  console.log('✔ laboratório');
   await clicar('/kodafive final', { tipo: 'comando', comando: 'kodafive' });
   await clicar('painel desatualizado', { tipo: 'botao', id: 'btn_que_nao_existe', msg: {} });
 

@@ -20,7 +20,7 @@ function ouvintes(nome) {
 function registrar(client) {
   client.on(Events.InteractionCreate, (i) => { router.tratar(i); });
 
-  for (const nome of ['messageCreate', 'voiceStateUpdate', 'guildMemberUpdate', 'guildMemberRemove']) {
+  for (const nome of ['messageCreate', 'voiceStateUpdate', 'guildMemberAdd', 'guildMemberUpdate', 'guildMemberRemove']) {
     const lista = ouvintes(nome);
     if (!lista.length) continue;
     client.on(nome, (...args) => { for (const fn of lista) Promise.resolve(fn(...args)).catch(e => L.warn(`${nome} falhou`, e?.message || e)); });

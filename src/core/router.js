@@ -58,13 +58,19 @@ async function executar(ctx, h, args, extra) {
 }
 
 async function tratar(i) {
-  if (!i.guildId) {
-    if (i.isRepliable()) return i.reply({ ...kit.aviso('info', 'O KodaFive funciona dentro dos servidores. Use os comandos lá.') }).catch(() => {});
-    return;
-  }
   let ctx;
   const inicio = Date.now();
   try {
+    // Fora de servidor (DM): só as rotas marcadas com `dm: true` (ex.: contestar registro da Rede)
+    if (!i.guildId) {
+      const r = (i.isMessageComponent?.() || i.isModalSubmit?.()) ? resolver(i.customId) : null;
+      if (!r?.h.dm) {
+        if (i.isRepliable()) await i.reply({ ...kit.aviso('info', 'O KodaFive funciona dentro dos servidores. Use os comandos lá.') }).catch(() => {});
+        return;
+      }
+      ctx = new Ctx(i, { abreModal: !!r.h.abreModal, modo: 'reply' });
+      return await r.h.run(ctx, r.args);
+    }
     if (i.isAutocomplete()) {
       const c = comandos.get(i.commandName);
       return c?.autocompletar ? c.autocompletar(i) : i.respond([]);

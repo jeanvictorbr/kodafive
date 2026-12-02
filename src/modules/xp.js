@@ -11,11 +11,12 @@ const { duracao } = require('../core/time');
 const cooldown = criarCache({ ttl: 45_000, max: 20_000 }); // some sozinho: memória não cresce
 const voz = criarCache({ ttl: 12 * 3_600_000, max: 20_000 });
 
-async function cartao(gid, uid, user, cfg) {
-  const [x, horas, farm] = await Promise.all([
+async function cartao(gid, uid, user, cfg, guild) {
+  const [x, horas, farm, promo] = await Promise.all([
     xp.de(gid, uid),
     db.one("SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(saida, NOW()) - entrada))), 0)::int AS s FROM bate_ponto WHERE guild_id = $1 AND user_id = $2 AND entrada > NOW() - INTERVAL '30 days'", [gid, uid]),
     db.one("SELECT COALESCE(SUM(quantidade), 0)::int AS q FROM entregas_farm WHERE guild_id = $1 AND user_id = $2 AND status = 'validado'", [gid, uid]),
+    require('./promocao').progresso(guild, uid).catch(() => null), // quanto falta para o próximo cargo
   ]);
   const prog = xp.progresso(x.xp);
   const prox = xp.PATENTES.find(p => p[0] > x.nivel);
@@ -28,6 +29,8 @@ async function cartao(gid, uid, user, cfg) {
     kit.texto(`${kit.barra(prog.atual, prog.total, 14)}\n-# ${prog.atual}/${prog.total} XP para o nível ${x.nivel + 1}${prox ? ` • próxima patente: **${prox[1]}** no nível ${prox[0]}` : ''}`),
     kit.sep(),
     kit.texto(`⏱️ **${duracao(Number(horas.s) * 1000)}** de serviço em 30 dias\n📦 **${kit.num(farm.q)}** itens entregues no total\n✨ **${kit.num(x.xp)}** XP acumulado`),
+    promo ? kit.sep() : null,
+    promo ? kit.texto(promo) : null,
   ]));
 }
 
@@ -55,7 +58,7 @@ module.exports = {
     run: async (ctx) => {
       const u = ctx.i.options.getUser('membro') || ctx.i.user;
       if (u.bot) return ctx.info('Bots não têm patente.');
-      const p = await cartao(ctx.gid, u.id, u, await ctx.cfg());
+      const p = await cartao(ctx.gid, u.id, u, await ctx.cfg(), ctx.guild);
       return ctx.responder(p);
     },
   }],

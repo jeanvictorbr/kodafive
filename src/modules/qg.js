@@ -26,6 +26,7 @@ const MENU = [
   ['faq', 'Respostas automáticas por palavra-chave', true],
   ['aliancas', 'Painel público de alianças e rivais', true],
   ['sugestoes', 'Sugestões com análise da liderança', true],
+  ['identidade', 'Nome, foto, banner e bio do bot só no seu servidor', true],
 ];
 
 // Checklist de implantação: o que falta para a facção rodar redonda

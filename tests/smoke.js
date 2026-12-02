@@ -110,8 +110,13 @@ const membros = new Map([['u1', mkMembro('u1', 'Chefe', ['r1', 'r2'])], ['u2', m
 const guild = {
   id: 'g1', name: 'Facção Teste', ownerId: 'u1', memberCount: membros.size, iconURL: () => null,
   roles: { cache: roles },
-  members: { cache: membros, fetch: async (x) => (typeof x === 'string' ? membros.get(x) : membros), ban: async (id) => { banidos.add(id); } },
+  members: {
+    cache: membros, fetch: async (x) => (typeof x === 'string' ? membros.get(x) : membros), ban: async (id) => { banidos.add(id); },
+    me: { nickname: null, displayName: 'KodaFive', avatarURL: () => null, bannerURL: () => null },
+    editMe: async (o) => { editadosMe.push(o); },
+  },
 };
+const editadosMe = [];
 const banidos = new Set();
 const client = {
   user: { id: 'bot', tag: 'KodaFive#0001' },
@@ -362,6 +367,21 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   await faqMod.eventos.messageCreate({ guildId: 'g1', channelId: 'c2', author: { bot: false }, content: 'ship de carros', reply: async (p) => { respondeu = p; } });
   assert(!respondeu, 'FAQ respondeu palavra dentro de outra');
   await clicar('faq:alternar', { tipo: 'botao', id: 'faq:alternar', msg: {} });
+  // Identidade do bot por servidor (Premium): painel, edição com imagem, validação, restauração e bloqueio de não-admin
+  i = await clicar('identidade:abrir', { tipo: 'menu', id: 'qg:ir', valores: ['identidade'], msg: {} });
+  assert(texto(i).includes('Como o bot aparece aqui') && texto(i).includes('identidade:editar'), 'painel de identidade não abriu');
+  const fetchReal = global.fetch;
+  global.fetch = async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([137, 80, 78, 71]).buffer });
+  await clicar('identidade:salvar', { tipo: 'modal', id: 'identidade:salvar', campos: { nome: 'Sentinela Norte', bio: 'Guardião da facção', avatar: [{ url: 'https://cdn/a.png', size: 1000, contentType: 'image/png' }] }, msg: {} });
+  global.fetch = fetchReal;
+  const ed = editadosMe.at(-1);
+  assert(ed && ed.nick === 'Sentinela Norte' && ed.bio === 'Guardião da facção' && Buffer.isBuffer(ed.avatar), 'identidade não aplicou nome/bio/foto');
+  i = await clicar('identidade:salvar arquivo ruim', { tipo: 'modal', id: 'identidade:salvar', campos: { nome: 'X', banner: [{ url: 'https://cdn/b.exe', size: 10, contentType: 'application/x-msdownload' }] }, msg: {} });
+  assert(texto(i).includes('imagem'), 'identidade aceitou arquivo que não é imagem');
+  await clicar('identidade:restaurar', { tipo: 'botao', id: 'identidade:restaurar', msg: {} });
+  assert(editadosMe.length === 1, 'restaurar não respeitou a espera entre trocas');
+  i = await clicar('identidade por não-admin', { tipo: 'botao', id: 'identidade:editar', uid: 'u2', msg: {} });
+  assert(texto(i).includes('Acesso restrito'), 'identidade aberta para não-admin');
   await clicar('aliancas:nova_ok', { tipo: 'modal', id: 'aliancas:nova_ok:alianca', campos: { nome: 'Os Bravos', desc: 'Parceiros desde 2025', icone: '' }, msg: {} });
   await clicar('aliancas:nova_ok rival', { tipo: 'modal', id: 'aliancas:nova_ok:rival', campos: { nome: 'Os Outros', desc: '', icone: 'https://img/b.png' }, msg: {} });
   await clicar('aliancas:publicar_ok', { tipo: 'menu', id: 'aliancas:publicar_ok', valores: ['c-al'], msg: {} });
@@ -631,6 +651,15 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   assert(enviados.slice(antesDiv).some(e => e.id === 'c-pub'), 'divulgar:canal não postou no canal escolhido');
   i = await clicar('divulgar por não-dev', { tipo: 'botao', id: 'divulgar:aqui', uid: 'u2', msg: {} });
   assert(texto(i).includes('Acesso restrito'), 'divulgação aberta para não-dev');
+  antesDiv = enviados.length;
+  i = await clicar('divulgar:aqui:volta', { tipo: 'botao', id: 'divulgar:aqui:volta', msg: {} });
+  const postVolta = enviados.slice(antesDiv).find(e => e.id === 'c-atual');
+  const jsonVolta = JSON.stringify(postVolta?.p.components || []);
+  assert(postVolta && jsonVolta.includes('A KODA STUDIOS VOLTOU') && jsonVolta.includes('client_id=') && jsonVolta.includes('"style":5'), 'anúncio da volta sem texto/botão com link');
+  assert(postVolta.p.allowed_mentions?.parse?.includes('everyone'), 'anúncio da volta sem ping @everyone');
+  i = await clicar('divulgar:inicio:volta', { tipo: 'botao', id: 'divulgar:inicio:volta', msg: {} });
+  assert(texto(i).includes('A KODA STUDIOS VOLTOU'), 'prévia do anúncio da volta não abriu');
+  assert(i.resp.every(([, p]) => !p.allowed_mentions?.parse?.includes('everyone')), 'prévia do anúncio marca everyone');
   console.log('✔ divulgação');
   await clicar('/kodafive final', { tipo: 'comando', comando: 'kodafive' });
   await clicar('painel desatualizado', { tipo: 'botao', id: 'btn_que_nao_existe', msg: {} });

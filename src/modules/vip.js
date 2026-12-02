@@ -9,6 +9,7 @@ const { ts } = require('../core/time');
 const { webhook } = require('../core/log');
 
 const BENEFICIOS = [
+  ['🎭', 'Identidade do bot', 'Nome, foto, banner e bio próprios: o bot com a cara da sua facção'],
   ['🧹', 'Expurgo automático', 'Aviso por DM e remoção de inativos, sem trabalho manual'],
   ['💬', 'Respostas automáticas', 'Até 20 palavras-chave respondidas na hora'],
   ['🤝', 'Diplomacia', 'Painel público de alianças e rivais'],

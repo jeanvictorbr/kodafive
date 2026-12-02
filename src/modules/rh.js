@@ -265,6 +265,7 @@ module.exports = {
       run: async (ctx) => {
         const cfg = await ctx.cfg();
         await ctx.adiar();
+        const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
         const naRede = !!(await rede.participa(ctx.gid));
         const pub = await painelPublico(ctx.guild, cfg, naRede);
         let m = await dc.enviar(ctx.client, ctx.valores[0], pub);

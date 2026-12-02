@@ -152,6 +152,7 @@ module.exports = {
     publicar_ok: {
       vip: true,
       run: async (ctx) => {
+        const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
         const m = await dc.enviar(ctx.client, ctx.valores[0], publico(await conf(ctx.gid), await ctx.cfg()));
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira as permissões do bot.');
         await ctx.atualizar(await painel(ctx));

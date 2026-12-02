@@ -171,6 +171,7 @@ module.exports = {
       run: async (ctx) => {
         await ctx.adiar('reply');
         const cfg = await ctx.cfg();
+        const falta = ctx.faltaNoCanal(cfg.boletim_canal_id); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
         const m = await dc.enviar(ctx.client, cfg.boletim_canal_id, await completo(ctx.guild, cfg));
         if (!m) return ctx.erro('Não consegui publicar no canal do boletim. Confira as permissões do bot.');
         return ctx.ok(`Boletim publicado em <#${cfg.boletim_canal_id}>.`);

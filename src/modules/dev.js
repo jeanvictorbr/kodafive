@@ -196,7 +196,7 @@ module.exports = {
     importar: {
       perm: 'dev', abreModal: true,
       run: (ctx) => ctx.modal(kit.modal({ id: 'dev:importar_ok', titulo: 'Importar backup', campos: [
-        kit.campoArquivo({ id: 'arquivo', rotulo: 'Arquivo .json do backup' }),
+        kit.campoArquivo({ id: 'arquivo', rotulo: 'Arquivo .json do backup', tipos: '.json' }),
         kit.campoTexto({ id: 'destino', rotulo: 'ID do servidor de destino', max: 22, valor: ctx.gid }),
       ] })),
     },

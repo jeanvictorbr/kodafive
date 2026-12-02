@@ -86,8 +86,8 @@ module.exports = {
         return ctx.modal(kit.modal({ id: 'identidade:salvar', titulo: 'Identidade do KodaFive', campos: [
           kit.campoTexto({ id: 'nome', rotulo: 'Nome do bot neste servidor', obrigatorio: false, max: 32, valor: eu?.nickname || '', placeholder: 'Ex.: Sentinela Norte' }),
           kit.campoTexto({ id: 'bio', rotulo: 'Bio (sobre o bot)', obrigatorio: false, longo: true, max: 190, placeholder: 'Ex.: Guardião oficial da Família Norte.' }),
-          kit.campoArquivo({ id: 'avatar', rotulo: 'Foto de perfil', descricao: 'Opcional. Deixe vazio para manter a atual.', obrigatorio: false }),
-          kit.campoArquivo({ id: 'banner', rotulo: 'Banner', descricao: 'Opcional. Deixe vazio para manter o atual.', obrigatorio: false }),
+          kit.campoArquivo({ id: 'avatar', rotulo: 'Foto de perfil', descricao: 'Opcional. Deixe vazio para manter a atual.', obrigatorio: false, tipos: 'image' }),
+          kit.campoArquivo({ id: 'banner', rotulo: 'Banner', descricao: 'Opcional. Deixe vazio para manter o atual.', obrigatorio: false, tipos: 'image' }),
         ] }));
       },
     },

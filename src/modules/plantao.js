@@ -237,6 +237,7 @@ module.exports = {
     publicar_ok: {
       run: async (ctx) => {
         const cfg = await ctx.cfg();
+        const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
         const m = await dc.enviar(ctx.client, ctx.valores[0], await painelPublico(ctx.gid, cfg));
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira as permissões do bot.');
         await cfgRepo.salvar(ctx.gid, { plantao_msg_canal_id: m.channelId, plantao_msg_id: m.id, canal_plantao_id: m.channelId });

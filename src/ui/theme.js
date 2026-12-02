@@ -29,6 +29,7 @@ const MODULOS = {
   boletim:   { cor: 0x8B5CF6, e: '📰', nome: 'Boletim Semanal' },
   saude:     { cor: 0x22D3EE, e: '🩺', nome: 'Índice de Saúde' },
   organo:    { cor: 0x6366F1, e: '🧬', nome: 'Organograma' },
+  permissoes: { cor: 0x38BDF8, e: '🔐', nome: 'Permissões do Bot' },
   identidade: { cor: 0xEC4899, e: '🎭', nome: 'Identidade do Bot' },
   vip:       { cor: 0xFACC15, e: '💎', nome: 'KodaFive Premium' },
   dev:       { cor: 0x94A3B8, e: '🛠️', nome: 'Painel do Desenvolvedor' },

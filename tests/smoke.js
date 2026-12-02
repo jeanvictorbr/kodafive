@@ -390,6 +390,22 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   antesMarca = enviados.length;
   await clicar('divulgar sem identidade', { tipo: 'botao', id: 'divulgar:aqui', msg: {} });
   assert(JSON.stringify(enviados.slice(antesMarca).find(e => e.id === 'c-atual')?.p.components || []).includes('KodaFive • Koda Studios'), 'assinatura padrão sumiu');
+  // Permissões do bot: painel, pré-checagem antes de publicar e filtro de tipo nos uploads
+  const { PermissionFlagsBits: PB } = require('discord.js');
+  const semEnviar = { has: (b) => b !== PB.SendMessages };
+  guild.channels = { cache: new Map([['c-sem', { id: 'c-sem', isThread: () => false, permissionsFor: () => semEnviar }], ['c-ok', { id: 'c-ok', isThread: () => false, permissionsFor: () => ({ has: () => true }) }]]) };
+  guild.members.me.permissions = { has: (b) => b !== PB.BanMembers };
+  guild.members.me.roles = { highest: { position: 5 } };
+  assert.deepEqual(require('../src/core/permbot').faltaNoCanal(guild, 'c-sem'), ['Enviar mensagens']);
+  assert.deepEqual(require('../src/core/permbot').faltaNoCanal(guild, 'c-ok'), []);
+  assert.equal(require('../src/core/permbot').faltaNoCanal(guild, 'c-desconhecido'), null, 'canal desconhecido não pode bloquear');
+  antesMarca = enviados.length;
+  i = await clicar('aliancas:publicar_ok sem permissão', { tipo: 'menu', id: 'aliancas:publicar_ok', valores: ['c-sem'], msg: {} });
+  assert(texto(i).includes('Enviar mensagens') && !enviados.slice(antesMarca).some(e => e.id === 'c-sem'), 'publicou em canal sem permissão');
+  i = await clicar('permissoes:painel', { tipo: 'botao', id: 'permissoes:painel', msg: {} });
+  assert(texto(i).includes('Permissões do bot') && texto(i).includes('Banir membros') && texto(i).includes('falta'), 'painel de permissões não apontou o que falta');
+  assert(JSON.stringify(require('../src/ui/kit').campoArquivo({ id: 'x', rotulo: 'y', tipos: 'image' })).includes('"file_types":["image"]'), 'campoArquivo sem file_types');
+  delete guild.channels; guild.members.me.permissions = undefined; guild.members.me.roles = undefined;
   i = await clicar('identidade por não-admin', { tipo: 'botao', id: 'identidade:editar', uid: 'u2', msg: {} });
   assert(texto(i).includes('Acesso restrito'), 'identidade aberta para não-admin');
   await clicar('aliancas:nova_ok', { tipo: 'modal', id: 'aliancas:nova_ok:alianca', campos: { nome: 'Os Bravos', desc: 'Parceiros desde 2025', icone: '' }, msg: {} });

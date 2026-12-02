@@ -114,6 +114,7 @@ module.exports = {
       vip: true,
       run: async (ctx) => {
         const cfg = await ctx.cfg();
+        const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
         const m = await dc.enviar(ctx.client, ctx.valores[0], await publico(ctx.gid, cfg));
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira as permissões do bot.');
         await cfgRepo.salvar(ctx.gid, { canal_vitrine_id: m.channelId, msg_vitrine_id: m.id });

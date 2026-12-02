@@ -3,6 +3,7 @@ const kit = require('../ui/kit');
 const cfgRepo = require('../repo/config');
 const { log } = require('./log');
 const { personalizar } = require('../ui/marca');
+const permbot = require('./permbot');
 
 const L = log('ctx');
 const LIMITE_DEFER = 1800; // ms: o Discord dá 3 s; adiamos antes disso se o handler ainda não respondeu
@@ -40,6 +41,12 @@ class Ctx {
   fim() { clearTimeout(this._timer); }
 
   cfg() { return cfgRepo.obter(this.gid); }
+
+  // Antes de publicar num canal: texto explicando o que falta ao bot ali (ou null se está tudo certo / não dá para saber)
+  faltaNoCanal(canalId, opcoes) {
+    const falta = permbot.faltaNoCanal(this.guild, canalId, opcoes);
+    return falta?.length ? `O bot não tem, em <#${canalId}>, a permissão: **${falta.join('**, **')}**.\nAjuste nas permissões do canal e tente de novo.` : null;
+  }
   async premium() { return cfgRepo.premium(await this.cfg()); }
 
   // Substitui a mensagem do painel (botões/menus do próprio painel)

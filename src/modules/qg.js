@@ -98,6 +98,7 @@ async function home(ctx) {
     kit.linha(
       kit.botao({ id: 'qg:faccao', rotulo: 'Nome da facção', emoji: 'editar' }),
       kit.botao({ id: 'saude:painel', rotulo: 'Ver diagnóstico', emoji: 'saude' }),
+      kit.botao({ id: 'permissoes:painel', rotulo: 'Permissões do bot', emoji: 'permissoes' }),
       kit.botao({ id: 'qg:home', emoji: 'atualizar' }),
     ),
     kit.rodape(`v${env.version}`),

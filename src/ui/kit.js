@@ -128,8 +128,10 @@ const campoUsuario = ({ id, rotulo, descricao, obrigatorio = true }) =>
   rotulado(rotulo, { type: 5, custom_id: id, required: obrigatorio, min_values: obrigatorio ? 1 : 0, max_values: 1 }, descricao);
 const campoCargo = ({ id, rotulo, descricao, obrigatorio = true }) =>
   rotulado(rotulo, { type: 6, custom_id: id, required: obrigatorio, min_values: obrigatorio ? 1 : 0, max_values: 1 }, descricao);
-const campoArquivo = ({ id, rotulo, descricao, obrigatorio = true, max = 1 }) =>
-  rotulado(rotulo, { type: 19, custom_id: id, required: obrigatorio, min_values: obrigatorio ? 1 : 0, max_values: max }, descricao);
+// tipos: 'image' | 'video' | 'audio' ou extensões com ponto ('.json'); o Discord só deixa escolher esses arquivos (confere pela extensão)
+const campoArquivo = ({ id, rotulo, descricao, obrigatorio = true, max = 1, tipos }) =>
+  rotulado(rotulo, { type: 19, custom_id: id, required: obrigatorio, min_values: obrigatorio ? 1 : 0, max_values: max,
+    ...(tipos?.length ? { file_types: [].concat(tipos).slice(0, 10) } : {}) }, descricao);
 const campoEscolha = ({ id, rotulo, descricao, opcoes, obrigatorio = true }) =>
   rotulado(rotulo, { type: 21, custom_id: id, required: obrigatorio,
     options: opcoes.slice(0, 10).map(o => ({ value: String(o.valor), label: String(o.rotulo).slice(0, 100), ...(o.descricao ? { description: o.descricao } : {}), ...(o.padrao ? { default: true } : {}) })) }, descricao);

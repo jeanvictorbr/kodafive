@@ -203,7 +203,7 @@ module.exports = {
         return ctx.modal(kit.modal({ id: 'farm:enviar', titulo: 'Registrar entrega', campos: [
           kit.campoLista({ id: 'meta', rotulo: 'Item entregue', opcoes: lista.map(m => ({ rotulo: m.item_nome, valor: String(m.id), descricao: `Meta: ${kit.num(m.meta_quantidade)}` })) }),
           kit.campoTexto({ id: 'qtd', rotulo: 'Quantidade', max: 7, placeholder: 'Ex.: 150' }),
-          kit.campoArquivo({ id: 'print', rotulo: 'Print do inventário', descricao: 'Imagem mostrando os itens entregues.', obrigatorio: cfg.farm_exigir_print !== false }),
+          kit.campoArquivo({ id: 'print', rotulo: 'Print do inventário', descricao: 'Imagem mostrando os itens entregues.', obrigatorio: cfg.farm_exigir_print !== false, tipos: 'image' }),
         ] }));
       },
     },
@@ -389,6 +389,7 @@ module.exports = {
       run: async (ctx) => {
         const cfg = await ctx.cfg();
         await ctx.adiar();
+        const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
         const pub = await vitrine(ctx.gid, cfg, ctx.guild);
         let m = await dc.enviar(ctx.client, ctx.valores[0], pub);
         // canal sem permissão de anexar arquivos: publica em texto em vez de falhar

@@ -1,6 +1,7 @@
 // Sugestões (Premium): o membro envia, a liderança analisa em tópico privado e o autor recebe a decisão por DM.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -38,8 +39,18 @@ async function painel(ctx) {
   const c = await conf(ctx.gid);
   const st = await db.rows('SELECT status, COUNT(*)::int AS n FROM sugestoes WHERE guild_id = $1 GROUP BY status', [ctx.gid]);
   const n = (s) => st.find(x => x.status === s)?.n || 0;
-  return kit.msg(kit.painel('sugestoes', [
-    ...kit.cabecalho('sugestoes', 'Sugestões', 'Caixa de ideias com análise da liderança em tópico privado.'),
+  const t = await topoVivo(ctx.guild, 'sugestoes', {
+    titulo: 'Sugestões', sub: 'Caixa de ideias com análise da liderança em tópico privado.',
+    kpis: [
+      { rotulo: 'Pendentes', valor: n('pendente'), tom: n('pendente') ? 'alerta' : null },
+      { rotulo: 'Em análise', valor: n('analise') },
+      { rotulo: 'Aprovadas', valor: n('aprovada'), tom: n('aprovada') ? 'ok' : null },
+      { rotulo: 'Recusadas', valor: n('recusada') },
+    ],
+    ajustes: [{ rotulo: 'Canal de análise', ok: !!c.canal_analise_id }],
+  });
+  return { ...kit.msg(kit.painel('sugestoes', [
+    ...t.itens,
     kit.sep(),
     kit.texto(`${kit.campo('Canal de análise (privado)', kit.canal(c.canal_analise_id))}\n🟡 ${n('pendente')} pendentes • 🔍 ${n('analise')} em análise • ✅ ${n('aprovada')} aprovadas • ⛔ ${n('recusada')} recusadas`),
     kit.sep(),
@@ -48,7 +59,7 @@ async function painel(ctx) {
       kit.botao({ id: 'sugestoes:visual', rotulo: 'Personalizar', emoji: 'editar' }),
       kit.botao({ id: 'sugestoes:publicar', rotulo: 'Publicar painel', estilo: 'primario', emoji: 'publicar' }),
     ]),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 const publico = (c, cfg) => kit.msg(kit.painel('sugestoes', [

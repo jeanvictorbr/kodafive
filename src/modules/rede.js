@@ -4,6 +4,7 @@
 const { SlashCommandBuilder, InteractionContextType } = require('discord.js');
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -163,8 +164,20 @@ async function painel(ctx) {
     ? '⛔ **Sua facção foi removida da rede** pela equipe KodaFive por uso indevido.\n-# Fale com o suporte da Koda Studios para revisar.'
     : dentro ? `🟢 **Sua facção faz parte da rede** desde ${ts(c.entrou_em, 'D')}` : '⚪ **Sua facção ainda não está na rede**';
 
-  return kit.msg(kit.painel('rede', [
-    ...kit.cabecalho('rede', 'Rede KodaFive', 'Facções protegendo umas às outras: quem foi expulso por traição numa facção da rede vira alerta nas outras.'),
+  const t = await topoVivo(ctx.guild, 'rede', {
+    titulo: 'Rede KodaFive', sub: 'Facções protegendo umas às outras: quem foi expulso por traição numa facção da rede vira alerta nas outras.',
+    kpis: [
+      { rotulo: 'Facções na rede', valor: kit.num(geral?.faccoes) },
+      { rotulo: 'Registros ativos', valor: kit.num(geral?.registros) },
+      ...(dentro ? [
+        { rotulo: 'Alertas recebidos', valor: kit.num(c.alertas), tom: c.alertas ? 'alerta' : null },
+        { rotulo: 'Registros de vocês', valor: nossos?.n || 0 },
+      ] : []),
+    ],
+    ajustes: dentro ? [{ rotulo: 'Canal dos alertas', ok: !!c.canal_alerta_id }] : null,
+  });
+  return { ...kit.msg(kit.painel('rede', [
+    ...t.itens,
     kit.sep(),
     kit.secao([
       situacao,
@@ -192,7 +205,7 @@ async function painel(ctx) {
       ])
       : nav.voltar([kit.botao({ id: 'rede:entrar', rotulo: 'Entrar na rede', estilo: 'sucesso', emoji: 'rede', desativado: !!c.bloqueado })]),
     dentro ? kit.linha(kit.botao({ id: 'rede:sair', rotulo: 'Sair da rede', estilo: 'perigo' })) : null,
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 async function telaEntrar(ctx) {

@@ -7,21 +7,50 @@ const cfgRepo = require('../repo/config');
 const dc = require('../core/discord');
 const { ts } = require('../core/time');
 const rede = require('./rede');
+const paineis = require('../ui/paineis');
+const { topoVivo } = require('../ui/topo');
 
 const PADRAO = {
   titulo: 'Alistamento aberto',
   desc: 'Quer fazer parte da facção? Preencha a ficha abaixo. A equipe de recrutamento analisa cada pedido e você recebe a resposta por mensagem direta.',
 };
 
+async function numeros(gid) {
+  return db.one(`SELECT
+      COUNT(*) FILTER (WHERE status = 'pendente')::int AS pend,
+      COUNT(*) FILTER (WHERE status = 'aprovado' AND data_registro > NOW() - INTERVAL '30 days')::int AS aprov,
+      COUNT(*) FILTER (WHERE status = 'reprovado' AND data_registro > NOW() - INTERVAL '30 days')::int AS reprov,
+      EXTRACT(EPOCH FROM AVG(decidido_em - data_registro) FILTER (WHERE decidido_em IS NOT NULL AND data_registro > NOW() - INTERVAL '30 days'))::int AS resp
+    FROM recrutamento WHERE guild_id = $1`, [gid]).catch(() => null);
+}
+
+const duracao = (s) => (s == null ? '—' : s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 86400 * 2 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)} dias`);
+
 async function painel(ctx) {
   const cfg = await ctx.cfg();
-  const [pend, aprov, top] = await Promise.all([
-    db.one("SELECT COUNT(*)::int AS n FROM recrutamento WHERE guild_id = $1 AND status = 'pendente'", [ctx.gid]),
-    db.one("SELECT COUNT(*)::int AS n FROM recrutamento WHERE guild_id = $1 AND status = 'aprovado' AND data_registro > NOW() - INTERVAL '30 days'", [ctx.gid]),
+  const [n, top, fila] = await Promise.all([
+    numeros(ctx.gid),
     db.rows('SELECT user_id, pontos FROM ranking_recrutadores WHERE guild_id = $1 ORDER BY pontos DESC LIMIT 3', [ctx.gid]),
+    db.rows("SELECT user_id, nome_rp, data_registro FROM recrutamento WHERE guild_id = $1 AND status = 'pendente' ORDER BY data_registro ASC LIMIT 5", [ctx.gid]),
   ]);
-  return kit.msg(kit.painel('rh', [
-    ...kit.cabecalho('rh', 'Recrutamento', 'Fichas chegam no canal da equipe com aprovação em um clique.'),
+  const decididas = (n?.aprov || 0) + (n?.reprov || 0);
+  const t = await topoVivo(ctx.guild, 'rh', {
+    titulo: 'Recrutamento',
+    sub: 'Fichas chegam no canal da equipe com aprovação em um clique.',
+    kpis: [
+      { rotulo: 'Aguardando', valor: n ? n.pend : '—', tom: n?.pend ? 'alerta' : null },
+      { rotulo: 'Aprovados 30d', valor: n ? n.aprov : '—', tom: n?.aprov ? 'ok' : null },
+      { rotulo: 'Taxa de aprovação', valor: decididas ? `${Math.round((n.aprov / decididas) * 100)}%` : '—' },
+      { rotulo: 'Tempo de resposta', valor: duracao(n?.resp) },
+    ],
+    ajustes: [
+      { rotulo: 'Canal de fichas', ok: !!cfg.canal_rh_id },
+      { rotulo: 'Cargo dos aprovados', ok: !!cfg.cargo_aprovado_id },
+      { rotulo: 'Equipe de recrutamento', ok: !!cfg.cargo_recrutador_id },
+    ],
+  });
+  return { ...kit.msg(kit.painel('rh', [
+    ...t.itens,
     kit.sep(),
     kit.texto([
       kit.campo('Canal de fichas', kit.canal(cfg.canal_rh_id)),
@@ -30,8 +59,10 @@ async function painel(ctx) {
       kit.campo('Apelido automático', `\`${cfg.rec_apelido_formato || '{nome} | {id}'}\``),
     ].join('\n')),
     kit.sep(),
-    kit.texto(`📥 **${pend?.n || 0}** fichas aguardando  •  ✅ **${aprov?.n || 0}** aprovados em 30 dias` +
-      (top.length ? `\n-# Destaques: ${top.map((t, i) => `${kit.medalha(i)} <@${t.user_id}> (${t.pontos})`).join('  ')}` : '')),
+    kit.texto(fila.length
+      ? `### ${kit.selo('amarelo')} Fila de fichas\n${fila.map(f => `› <@${f.user_id}>${f.nome_rp ? ` • ${String(f.nome_rp).slice(0, 40)}` : ''} • chegou ${ts(f.data_registro, 'R')}`).join('\n')}${n?.pend > fila.length ? `\n-# e mais ${n.pend - fila.length} no canal de fichas` : ''}`
+      : `### ${kit.selo('verde')} Nenhuma ficha esperando\n-# As novas aparecem aqui e no canal de fichas.`),
+    top.length ? kit.texto(`-# Destaques: ${top.map((x, i) => `${kit.medalha(i)} <@${x.user_id}> (${x.pontos})`).join('  ')}`) : null,
     kit.sep(),
     nav.seletorCanal('canal_rh_id', 'rh', 'Canal onde as fichas chegam', cfg.canal_rh_id),
     nav.seletorCargo('cargo_aprovado_id', 'rh', 'Cargo entregue ao aprovado', cfg.cargo_aprovado_id),
@@ -41,19 +72,31 @@ async function painel(ctx) {
       kit.botao({ id: 'rh:publicar', rotulo: 'Publicar painel', estilo: 'primario', emoji: 'publicar' }),
       kit.botao({ id: 'rh:ranking', rotulo: 'Ranking', emoji: 'ranking' }),
     ]),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
-function painelPublico(cfg, naRede = false) {
-  return kit.msg(kit.painel('rh', [
-    kit.galeria(cfg.painel_banner || T.banner('rh')),
-    kit.texto(`# ${cfg.painel_titulo || PADRAO.titulo}\n${cfg.painel_desc || PADRAO.desc}`),
-    kit.sep(),
-    kit.texto('**Como funciona**\n`1` Clique em **Iniciar alistamento** e preencha a ficha\n`2` A equipe analisa o seu pedido\n`3` Você recebe a resposta por mensagem direta'),
+// Painel público. Com banner próprio, usa o banner; sem banner, gera o cartão de alistamento com o emblema da facção.
+// semImagem: versão só com links (usada se o canal não deixa o bot anexar arquivos).
+async function painelPublico(guild, cfg, naRede = false, { semImagem = false } = {}) {
+  const titulo = cfg.painel_titulo || PADRAO.titulo;
+  let png = null;
+  if (!cfg.painel_banner && !semImagem) {
+    png = await paineis.alistamento(`alist:${guild?.id}`, {
+      faccao: cfg.nome_faccao && cfg.nome_faccao !== 'Nossa Facção' ? cfg.nome_faccao : guild?.name,
+      iconeUrl: guild?.iconURL?.({ extension: 'png', size: 256 }) || null,
+      titulo, rede: naRede, semente: guild?.id || 'rh',
+    }).catch(() => null);
+  }
+  const msg = kit.msg(kit.painel('rh', [
+    kit.galeria(png ? 'attachment://alistamento.jpg' : cfg.painel_banner || T.banner('rh')),
+    png ? kit.texto(cfg.painel_desc || PADRAO.desc) : kit.texto(`# ${titulo}\n${cfg.painel_desc || PADRAO.desc}`),
+    png ? null : kit.sep(),
+    png ? null : kit.texto('**Como funciona**\n`1` Clique em **Iniciar alistamento** e preencha a ficha\n`2` A equipe analisa o seu pedido\n`3` Você recebe a resposta por mensagem direta'),
     kit.linha(kit.botao({ id: 'rh:abrir', rotulo: 'Iniciar alistamento', estilo: 'primario', emoji: 'rh' })),
     naRede ? kit.texto(`-# ${T.e('rede')} Facção protegida pela **Rede KodaFive**: toda ficha é conferida na lista de traidores das facções da rede.`) : null,
     kit.rodape(cfg.painel_rodape || cfg.nome_faccao),
   ]));
+  return png ? { ...msg, files: [{ attachment: png, name: 'alistamento.jpg' }] } : msg;
 }
 
 function fichaCard(f, user, { decisao, alertaRede } = {}) {
@@ -221,8 +264,13 @@ module.exports = {
     publicar_ok: {
       run: async (ctx) => {
         const cfg = await ctx.cfg();
-        const m = await dc.enviar(ctx.client, ctx.valores[0], painelPublico(cfg, !!(await rede.participa(ctx.gid))));
-        if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira se o bot pode ver e enviar mensagens nele.');
+        await ctx.adiar();
+        const naRede = !!(await rede.participa(ctx.gid));
+        const pub = await painelPublico(ctx.guild, cfg, naRede);
+        let m = await dc.enviar(ctx.client, ctx.valores[0], pub);
+        // sem permissão de anexar arquivos: publica a versão sem imagem gerada em vez de falhar
+        if (!m && pub.files) m = await dc.enviar(ctx.client, ctx.valores[0], await painelPublico(ctx.guild, cfg, naRede, { semImagem: true }));
+        if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira se o bot tem as permissões **Ver canal**, **Enviar mensagens** e **Anexar arquivos** nele.');
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Painel publicado em <#${ctx.valores[0]}>.`);
       },

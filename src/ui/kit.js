@@ -64,8 +64,8 @@ const rodape = (extra) => texto(`-# ${T.MARCA.assinatura}${extra ? ` • ${extra
 // Linha "rótulo: valor" com status
 const campo = (rotulo, valor) => `**${rotulo}**\n${valor}`;
 const status = (ok, sim = 'Configurado', nao = 'Pendente') => (ok ? `🟢 ${sim}` : `⚪ ${nao}`);
-const canal = (id) => (id ? `<#${id}>` : '`não definido`');
-const cargo = (id) => (id ? `<@&${id}>` : '`não definido`');
+const canal = (id) => (id ? `<#${id}>` : `${T.e('dot_vermelho')} *falta escolher*`);
+const cargo = (id) => (id ? `<@&${id}>` : `${T.e('dot_vermelho')} *falta escolher*`);
 const membro = (id) => (id ? `<@${id}>` : '`—`');
 
 // Barra de progresso em blocos

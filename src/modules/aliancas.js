@@ -1,6 +1,7 @@
 // Diplomacia (Premium): painel público de alianças e rivais.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -39,8 +40,16 @@ async function atualizarPublico(client, gid) {
 async function painel(ctx) {
   const cfg = await ctx.cfg();
   const todas = await listar(ctx.gid);
-  return kit.msg(kit.painel('aliancas', [
-    ...kit.cabecalho('aliancas', 'Diplomacia', 'Alianças e rivalidades em um painel público que se atualiza sozinho.'),
+  const t = await topoVivo(ctx.guild, 'aliancas', {
+    titulo: 'Diplomacia', sub: 'Alianças e rivalidades em um painel público que se atualiza sozinho.',
+    kpis: [
+      { rotulo: 'Alianças', valor: todas.filter(a => a.tipo !== 'rival').length, tom: 'ok' },
+      { rotulo: 'Rivais', valor: todas.filter(a => a.tipo === 'rival').length, tom: 'ruim' },
+    ],
+    ajustes: [{ rotulo: 'Publicar o painel', ok: !!cfg.canal_vitrine_id }],
+  });
+  return { ...kit.msg(kit.painel('aliancas', [
+    ...t.itens,
     kit.sep(),
     kit.texto(`${kit.campo('Painel público', cfg.canal_vitrine_id ? `<#${cfg.canal_vitrine_id}>` : '`não publicado`')}\n` +
       (todas.length ? todas.map(a => `${a.tipo === 'rival' ? '⚔️' : '🤝'} ${a.nome}`).join('\n') : '-# Nada registrado.')),
@@ -51,7 +60,7 @@ async function painel(ctx) {
       kit.botao({ id: 'aliancas:remover', rotulo: 'Remover', emoji: 'remover', desativado: !todas.length }),
     ),
     nav.voltar([kit.botao({ id: 'aliancas:publicar', rotulo: 'Publicar painel', estilo: 'primario', emoji: 'publicar' })]),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 module.exports = {

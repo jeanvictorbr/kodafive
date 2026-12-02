@@ -1,6 +1,7 @@
 // Escala de plantão: cobertura agora + escala do dia em blocos de 3 h (horário de Brasília).
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -75,8 +76,16 @@ function logar(client, cfg, t, cor) {
 async function painel(ctx) {
   const cfg = await ctx.cfg();
   const { ativos, escala } = await dados(ctx.gid);
-  return kit.msg(kit.painel('plantao', [
-    ...kit.cabecalho('plantao', 'Escala de Plantão', 'Quem cobre a facção em cada horário, com painel público ao vivo.'),
+  const t = await topoVivo(ctx.guild, 'plantao', {
+    titulo: 'Escala de Plantão', sub: 'Quem cobre a facção em cada horário, com painel público ao vivo.',
+    kpis: [
+      { rotulo: 'De plantão agora', valor: ativos.length, tom: ativos.length ? 'ok' : 'alerta' },
+      { rotulo: 'Horários agendados hoje', valor: escala.length },
+    ],
+    ajustes: [{ rotulo: 'Publicar o painel', ok: !!cfg.plantao_msg_canal_id }],
+  });
+  return { ...kit.msg(kit.painel('plantao', [
+    ...t.itens,
     kit.sep(),
     kit.texto([
       kit.campo('Painel público', cfg.plantao_msg_canal_id ? `<#${cfg.plantao_msg_canal_id}> (atualiza sozinho)` : '`não publicado`'),
@@ -92,7 +101,7 @@ async function painel(ctx) {
       kit.botao({ id: 'plantao:visual', rotulo: 'Personalizar', emoji: 'editar' }),
       kit.botao({ id: 'plantao:publicar', rotulo: 'Publicar painel', estilo: 'primario', emoji: 'publicar' }),
     ]),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 const escolherFuncao = (id, titulo) => kit.msg(kit.painel('plantao', [

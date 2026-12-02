@@ -2,6 +2,7 @@
 const { SlashCommandBuilder, InteractionContextType } = require('discord.js');
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const xp = require('../repo/xp');
@@ -146,7 +147,7 @@ async function cartao(gid, uid, user, cfg, guild, aba = 'perfil') {
 
   return {
     ...kit.msg(kit.painel('xp', [
-      png ? kit.galeria('attachment://perfil.png') : kit.secao([
+      png ? kit.galeria('attachment://perfil.jpg') : kit.secao([
         `## ${T.e('xp')} ${xp.patente(x.nivel)}`,
         `<@${uid}> • nível **${x.nivel}**${x.posicao ? ` • #${x.posicao} da facção` : ''}\n-# ${nomeFaccao(guild, cfg)}`,
       ], kit.thumb(thumb)),
@@ -155,14 +156,23 @@ async function cartao(gid, uid, user, cfg, guild, aba = 'perfil') {
       kit.sep(),
       ...rumo,
     ]), { efemero: true }),
-    ...(png ? { files: [{ attachment: png, name: 'perfil.png' }] } : { attachments: [] }),
+    ...(png ? { files: [{ attachment: png, name: 'perfil.jpg' }] } : { attachments: [] }),
   };
 }
 
 async function painel(ctx) {
   const top = await db.rows('SELECT user_id, xp, nivel FROM membros WHERE guild_id = $1 ORDER BY xp DESC LIMIT 10', [ctx.gid]);
-  return kit.msg(kit.painel('xp', [
-    ...kit.cabecalho('xp', 'Patentes e XP', 'Atividade vira patente. Todo membro vê a própria carteira com **/perfil**.'),
+  const tot = await db.one('SELECT COUNT(*)::int AS n, COALESCE(SUM(xp), 0)::bigint AS s FROM membros WHERE guild_id = $1 AND xp > 0', [ctx.gid]).catch(() => null);
+  const t = await topoVivo(ctx.guild, 'xp', {
+    titulo: 'Patentes e XP', sub: 'Atividade vira patente. Todo membro vê a própria carteira com /perfil.',
+    kpis: [
+      { rotulo: 'Membros pontuando', valor: tot ? tot.n : '—' },
+      { rotulo: 'XP da facção', valor: tot ? kit.num(tot.s) : '—' },
+      { rotulo: 'Patente mais alta', valor: top[0] ? xp.patente(top[0].nivel) : '—' },
+    ],
+  });
+  return { ...kit.msg(kit.painel('xp', [
+    ...t.itens,
     kit.sep(),
     kit.texto('**Como ganha XP**\n💬 Mensagens: 2 a 5 XP (no máximo 1 vez a cada 45 s)\n🎙️ Voz: 1 XP por minuto em call (até 60 por sessão)\n📦 Farm: 3 a 25 XP por entrega'),
     kit.texto(`**Patentes**\n-# ${xp.PATENTES.map(([n, p]) => `${p} (${n})`).join(' › ')}`),
@@ -170,7 +180,7 @@ async function painel(ctx) {
     kit.texto(top.length ? `### ${T.e('ranking')} Top 10\n${top.map((t, i) => `${kit.medalha(i)} <@${t.user_id}> • ${xp.patente(t.nivel)} • nv ${t.nivel} (${kit.num(t.xp)} XP)`).join('\n')}` : '-# Ninguém pontuou ainda.'),
     kit.sep(),
     nav.voltar([kit.botao({ id: 'xp:publicar', rotulo: 'Postar ranking no canal', emoji: 'publicar' })]),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 module.exports = {

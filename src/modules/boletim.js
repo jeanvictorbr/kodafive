@@ -1,6 +1,7 @@
 // Boletim semanal (Premium, exclusivo): toda segunda às 10h, o resumo da semana da facção no canal escolhido.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -105,8 +106,21 @@ async function montar(guild, cfg, { card = false } = {}) {
 
 async function painel(ctx) {
   const cfg = await ctx.cfg();
-  return kit.msg(kit.painel('boletim', [
-    ...kit.cabecalho('boletim', 'Boletim Semanal', 'Toda segunda às 10h (Brasília) o KodaFive publica o resumo da semana: horas, farm, recrutamento, disciplina e o destaque.'),
+  const ultimo = cfg.boletim_ultimo ? String(cfg.boletim_ultimo).slice(0, 10).split('-').reverse().join('/') : '—';
+  const t = await topoVivo(ctx.guild, 'boletim', {
+    titulo: 'Boletim Semanal', sub: 'Toda segunda às 10h (Brasília): horas, farm, recrutamento, disciplina e o destaque da semana.',
+    kpis: [
+      { rotulo: 'Situação', valor: cfg.boletim_ativo ? 'Ligado' : 'Desligado', tom: cfg.boletim_ativo ? 'ok' : null },
+      { rotulo: 'Próximo envio', valor: cfg.boletim_ativo ? 'Segunda 10h' : '—' },
+      { rotulo: 'Último envio', valor: ultimo },
+    ],
+    ajustes: [
+      { rotulo: 'Canal do boletim', ok: !!cfg.boletim_canal_id },
+      { rotulo: 'Ligar o boletim', ok: !!cfg.boletim_ativo },
+    ],
+  });
+  return { ...kit.msg(kit.painel('boletim', [
+    ...t.itens,
     kit.sep(),
     kit.texto(`${kit.status(cfg.boletim_ativo, 'Ligado', 'Desligado')}\n${kit.campo('Canal do boletim', kit.canal(cfg.boletim_canal_id))}${cfg.boletim_ultimo ? `\n-# Último envio: ${String(cfg.boletim_ultimo).slice(0, 10)}` : ''}`),
     kit.sep(),
@@ -118,7 +132,7 @@ async function painel(ctx) {
     ]),
     kit.linha(kit.botao({ id: 'boletim:cards', rotulo: 'Baixar cards (feed e story)', estilo: 'sucesso', emoji: { name: '🖼️' } })),
     kit.texto('-# Os cards em imagem saem com a cor do ícone do servidor, prontos para Instagram, TikTok e status.'),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 // Feed + story para baixar e postar nas redes

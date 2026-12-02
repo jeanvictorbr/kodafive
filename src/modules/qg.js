@@ -5,6 +5,7 @@ const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
 const db = require('../core/db');
 const { env } = require('../core/env');
+const { topoVivo } = require('../ui/topo');
 
 // Ordem e descrição dos módulos no menu da Central
 const MENU = [
@@ -42,15 +43,25 @@ async function checklist(cfg) {
   ];
 }
 
+// Números do topo da Central: tudo em uma ida ao banco, nunca derruba o painel
+async function numerosCentral(gid) {
+  const r = await db.one(`SELECT
+      (SELECT COUNT(*)::int FROM bate_ponto WHERE guild_id = $1 AND status = 'aberto') AS servico,
+      (SELECT COUNT(*)::int FROM recrutamento WHERE guild_id = $1 AND status = 'pendente') AS fichas,
+      (SELECT COUNT(*)::int FROM conduta WHERE guild_id = $1 AND data > NOW() - INTERVAL '30 days') AS punicoes`, [gid]).catch(() => null);
+  return r || { servico: '—', fichas: '—', punicoes: '—' };
+}
+
 async function home(ctx) {
   const cfg = await ctx.cfg();
   const premium = await cfgRepo.premium(cfg);
   const itens = await checklist(cfg);
   const feitos = itens.filter(i => i[1]).length;
   const saude = require('./saude');
-  const nota = await saude.calcular(ctx.gid, cfg).catch(() => null);
-  const pendentes = itens.filter(i => !i[1]).slice(0, 3);
+  const [nota, n] = await Promise.all([saude.calcular(ctx.gid, cfg).catch(() => null), numerosCentral(ctx.gid)]);
+  const pendentes = itens.filter(i => !i[1]);
   const nome = cfg.nome_faccao && cfg.nome_faccao !== 'Nossa Facção' ? cfg.nome_faccao : ctx.guild?.name;
+  const producao = nota?.partes?.find(p => p.nome === 'Produção');
 
   const opcoes = MENU.map(([id, desc, vip]) => ({
     rotulo: T.MODULOS[id].nome + (vip && !premium ? ' 🔒' : ''),
@@ -58,14 +69,29 @@ async function home(ctx) {
   }));
   opcoes.push({ rotulo: T.MODULOS.vip.nome, valor: 'vip', descricao: premium ? 'Plano ativo e validade' : 'Conheça e ative o Premium', emoji: 'vip' });
 
-  return kit.msg(kit.painel('qg', [
-    ...kit.cabecalho('qg', nome || 'Central de Comando', `Central de Comando da facção • plano ${premium ? '**Premium** 💎' : '**Essencial**'}`),
+  const resumo = nota ? `${nota.resumo[0].toUpperCase()}${nota.resumo.slice(1)}.` : 'Central de Comando da facção.';
+  const t = await topoVivo(ctx.guild, 'qg', {
+    titulo: nome || 'Central de Comando',
+    kicker: `Central de Comando • ${premium ? 'Premium' : 'Essencial'}`,
+    nota: nota?.nota ?? null,
+    sub: `${resumo} ${feitos} de ${itens.length} passos da implantação feitos.`,
+    kpis: [
+      { rotulo: 'Em serviço agora', valor: n.servico, tom: n.servico > 0 ? 'ok' : null },
+      { rotulo: 'Fichas aguardando', valor: n.fichas, tom: n.fichas > 0 ? 'alerta' : null },
+      { rotulo: 'Farm do ciclo', valor: producao && !/nenhuma/.test(producao.det) ? `${Math.round((producao.pts / producao.max) * 100)}%` : '—' },
+      { rotulo: 'Punições 30d', valor: n.punicoes },
+    ],
+  });
+  // topo vivo: o checklist vira barra na imagem; aqui embaixo vão os próximos passos clicáveis
+  const passos = [...new Map(pendentes.map(p => [p[2], p])).values()].slice(0, 3);
+  return { ...kit.msg(kit.painel('qg', [
+    ...t.itens,
     kit.sep(),
-    kit.secao([
-      kit.campo('Implantação', `${kit.barra(feitos, itens.length)}  ${feitos}/${itens.length}`),
-      pendentes.length ? `-# Próximo passo: ${pendentes.map(p => p[0]).join(' • ')}` : '-# Tudo configurado. Operação pronta.',
-    ], ctx.guild?.iconURL() ? kit.thumb(ctx.guild.iconURL({ size: 256 })) : kit.thumb(T.asset('logo/kodafive-icone.png'))),
-    nota ? kit.texto(kit.campo(`${T.e('saude')} Índice de Saúde`, `${saudeSelo(nota.nota)} **${nota.nota}/100** — ${nota.resumo}`)) : null,
+    pendentes.length
+      ? kit.texto(`### ${kit.selo('amarelo')} Implantação ${feitos}/${itens.length}\n${pendentes.slice(0, 4).map(p => `${kit.selo('vermelho')} ${p[0]}`).join('\n')}${pendentes.length > 4 ? `\n-# e mais ${pendentes.length - 4}` : ''}`)
+      : kit.texto(`### ${kit.selo('verde')} Implantação completa\n-# Tudo configurado. Operação pronta.`),
+    passos.length ? kit.linha(...passos.map(p => kit.botao({ id: `qg:abrir:${p[2]}`, rotulo: `Configurar ${T.MODULOS[p[2]].nome}`.slice(0, 80), emoji: p[2] }))) : null,
+    nota ? kit.texto(`-# ${T.e('saude')} Índice de Saúde **${nota.nota}/100** • ${nota.resumo}`) : null,
     kit.sep(),
     kit.linha(kit.menu({ id: 'qg:ir', placeholder: 'Abrir módulo…', opcoes })),
     kit.linha(
@@ -74,7 +100,7 @@ async function home(ctx) {
       kit.botao({ id: 'qg:home', emoji: 'atualizar' }),
     ),
     kit.rodape(`v${env.version}`),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 const saudeSelo = (n) => (n >= 80 ? '🟢' : n >= 55 ? '🟡' : n >= 30 ? '🟠' : '🔴');

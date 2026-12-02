@@ -1,5 +1,6 @@
 // Organograma vivo (Premium, exclusivo): a hierarquia da facção num painel que se atualiza sozinho quando cargos mudam.
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -44,14 +45,26 @@ function atualizar(client, gid, atraso = 30_000) {
 async function painel(ctx) {
   const cfg = await ctx.cfg();
   const ids = cargosDe(cfg);
-  return kit.msg(kit.painel('organo', [
-    ...kit.cabecalho('organo', 'Organograma', 'Escolha os cargos da hierarquia. O painel público lista quem ocupa cada posto e se atualiza sozinho.'),
+  const ocupantes = ids.reduce((a, id) => a + (ctx.guild?.roles?.cache?.get(id)?.members?.size || 0), 0);
+  const t = await topoVivo(ctx.guild, 'organo', {
+    titulo: 'Organograma', sub: 'Escolha os cargos da hierarquia. O painel público lista quem ocupa cada posto e se atualiza sozinho.',
+    kpis: [
+      { rotulo: 'Cargos na hierarquia', valor: ids.length },
+      { rotulo: 'Membros nos postos', valor: ocupantes },
+    ],
+    ajustes: [
+      { rotulo: 'Cargos da hierarquia', ok: ids.length > 0 },
+      { rotulo: 'Publicar o painel', ok: !!cfg.organograma_canal_id },
+    ],
+  });
+  return { ...kit.msg(kit.painel('organo', [
+    ...t.itens,
     kit.sep(),
     kit.texto(`${kit.campo('Cargos na hierarquia', ids.length ? ids.map(id => `<@&${id}>`).join(' ') : '`nenhum`')}\n${kit.campo('Painel público', cfg.organograma_canal_id ? `<#${cfg.organograma_canal_id}>` : '`não publicado`')}`),
     kit.sep(),
     kit.linha(kit.menuCargo({ id: 'organo:cargos', placeholder: 'Cargos da hierarquia (até 15)', min: 1, max: 15, padrao: ids })),
     nav.voltar([kit.botao({ id: 'organo:publicar', rotulo: 'Publicar painel', estilo: 'primario', emoji: 'publicar', desativado: !ids.length })]),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 module.exports = {

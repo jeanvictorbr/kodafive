@@ -1,6 +1,7 @@
 // Índice de Saúde (exclusivo KodaFive): nota de 0 a 100 da facção com diagnóstico e próximos passos.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const { criarCache } = require('../core/cache');
@@ -54,8 +55,16 @@ async function painel(ctx) {
   const cfg = await ctx.cfg();
   const r = await calcular(ctx.gid, cfg, { semCache: true });
   const selo = require('./qg').saudeSelo(r.nota);
-  return kit.msg(kit.painel('saude', [
-    ...kit.cabecalho('saude', 'Índice de Saúde', 'Uma nota de 0 a 100 que resume como a facção está, recalculada com dados reais.'),
+  const pt = (nome) => r.partes.find(p => p.nome === nome);
+  const t = await topoVivo(ctx.guild, 'saude', {
+    titulo: 'Índice de Saúde', nota: r.nota, sub: `${r.resumo[0].toUpperCase() + r.resumo.slice(1)}. Nota de 0 a 100 recalculada com dados reais.`,
+    kpis: ['Atividade', 'Produção', 'Crescimento', 'Disciplina'].map(nome => {
+      const p = pt(nome); const f = p ? p.pts / p.max : 0;
+      return { rotulo: nome, valor: p ? `${Math.round(p.pts)}/${p.max}` : '—', tom: f >= 0.75 ? 'ok' : f >= 0.4 ? 'alerta' : 'ruim' };
+    }),
+  });
+  return { ...kit.msg(kit.painel('saude', [
+    ...t.itens,
     kit.sep(),
     kit.texto(`# ${selo} ${r.nota}/100\n${r.resumo[0].toUpperCase() + r.resumo.slice(1)}.`),
     kit.sep(),
@@ -64,7 +73,7 @@ async function painel(ctx) {
     r.dicas.length ? kit.texto(`### Próximos passos\n${r.dicas.map(d => `› ${d}`).join('\n')}`) : null,
     kit.sep(),
     nav.voltar([kit.botao({ id: 'saude:painel', emoji: 'atualizar', rotulo: 'Recalcular' })]),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 module.exports = {

@@ -2,6 +2,7 @@
 const { ContextMenuCommandBuilder, ApplicationCommandType, InteractionContextType } = require('discord.js');
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -212,8 +213,22 @@ async function painel(ctx) {
   ]);
   const n = (t) => stats.find(s => s.tipo === t)?.n || 0;
   const ativas = await db.one("SELECT COUNT(*)::int AS n FROM conduta WHERE guild_id = $1 AND tipo = 'suspensao' AND ativa = true", [ctx.gid]);
-  return kit.msg(kit.painel('tribunal', [
-    ...kit.cabecalho('tribunal', 'Tribunal', 'Disciplina com registro, aviso por DM e suspensão que expira sozinha.'),
+  const total30 = stats.reduce((a, s) => a + s.n, 0);
+  const t = await topoVivo(ctx.guild, 'tribunal', {
+    titulo: 'Tribunal', sub: 'Disciplina com registro, aviso por DM e suspensão que expira sozinha.',
+    kpis: [
+      { rotulo: 'Punições 30d', valor: total30 },
+      { rotulo: 'Suspensões ativas', valor: ativas?.n ?? 0, tom: ativas?.n ? 'alerta' : null },
+      { rotulo: 'Advertências 30d', valor: n('advertencia') },
+      { rotulo: 'Expulsões 30d', valor: n('expulsao'), tom: n('expulsao') ? 'ruim' : null },
+    ],
+    ajustes: [
+      { rotulo: 'Canal de registros', ok: !!cfg.canal_log_tribunal_id },
+      { rotulo: 'Cargo de suspenso', ok: !!cfg.cargo_suspenso_id },
+    ],
+  });
+  return { ...kit.msg(kit.painel('tribunal', [
+    ...t.itens,
     kit.sep(),
     kit.texto([
       kit.campo('Juízes (quem pode punir)', cfg.cargo_tribunal_id ? kit.cargo(cfg.cargo_tribunal_id) : '`só a administração`'),
@@ -229,7 +244,7 @@ async function painel(ctx) {
     nav.seletorCanal('canal_log_tribunal_id', 'tribunal', 'Canal de registros do Tribunal', cfg.canal_log_tribunal_id),
     nav.seletorCargo('cargo_suspenso_id', 'tribunal', 'Cargo aplicado ao suspenso', cfg.cargo_suspenso_id),
     nav.voltar([kit.botao({ id: 'tribunal:buscar', rotulo: 'Abrir dossiê', estilo: 'primario', emoji: { name: '🗂️' } })]),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 const contexto = (nome, tipo) => ({

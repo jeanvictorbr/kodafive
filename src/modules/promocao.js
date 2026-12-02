@@ -285,7 +285,7 @@ async function painel(ctx, aba = 'escada') {
     const avisoCfg = !c.canal_id ? '\n-# ⚠️ Falta escolher o **canal das sugestões** (aba Regras › Configurar).' : !c.ativo ? '\n-# ⚠️ Está **desligado**: a conferência das 12h não roda. Ligue na aba Regras.' : '';
     return {
       ...kit.msg(kit.painel('promocao', [
-        e.png ? kit.galeria('attachment://escada.png') : kit.galeria(T.banner('promocao')),
+        e.png ? kit.galeria('attachment://escada.jpg') : kit.galeria(T.banner('promocao')),
         e.png ? null : kit.texto(`## ${T.e('promocao')} Promoção Automática\n${e.degraus.map(g => `**${g.nome}** • ${g.membros} membros${g.prontos.length ? ` • ✅ ${g.prontos.length} prontos` : ''}${g.quase.length ? ` • 🔥 ${g.quase.length} quase lá` : ''}`).join('\n')}`),
         abas('escada', contas),
         kit.sep(),
@@ -301,7 +301,7 @@ async function painel(ctx, aba = 'escada') {
           kit.botao({ id: 'qg:home', emoji: 'voltar' }),
         ),
       ]), { efemero: true }),
-      ...(e.png ? { files: [{ attachment: e.png, name: 'escada.png' }] } : { attachments: [] }),
+      ...(e.png ? { files: [{ attachment: e.png, name: 'escada.jpg' }] } : { attachments: [] }),
     };
   }
 

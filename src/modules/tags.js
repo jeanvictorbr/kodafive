@@ -1,6 +1,7 @@
 // Tags de cargo: o apelido ganha o prefixo do cargo mais alto, automaticamente.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const dc = require('../core/discord');
@@ -30,8 +31,13 @@ async function aplicar(m, tags) {
 
 async function painel(ctx) {
   const tags = await db.rows('SELECT id, cargo_id, tag FROM cargo_tags WHERE guild_id = $1 ORDER BY id', [ctx.gid]);
-  return kit.msg(kit.painel('tags', [
-    ...kit.cabecalho('tags', 'Tags de Cargo', 'Ao receber um cargo, o membro ganha o prefixo dele no apelido. Vale o cargo mais alto.'),
+  const t = await topoVivo(ctx.guild, 'tags', {
+    titulo: 'Tags de Cargo', sub: 'Ao receber um cargo, o membro ganha o prefixo dele no apelido. Vale o cargo mais alto.',
+    kpis: [{ rotulo: 'Tags criadas', valor: tags.length }],
+    ajustes: [{ rotulo: 'Criar a primeira tag', ok: tags.length > 0 }],
+  });
+  return { ...kit.msg(kit.painel('tags', [
+    ...t.itens,
     kit.sep(),
     kit.texto(tags.length ? tags.map(t => `\`${t.tag}\` → <@&${t.cargo_id}>`).join('\n') : '-# Nenhuma tag criada. Exemplo: `[LDR]` para Liderança.'),
     kit.sep(),
@@ -41,7 +47,7 @@ async function painel(ctx) {
       kit.botao({ id: 'tags:sincronizar', rotulo: 'Aplicar em todos', estilo: 'primario', emoji: 'atualizar', desativado: !tags.length }),
     ),
     nav.voltar(),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 module.exports = {

@@ -1,5 +1,6 @@
 // Alerta Geral: convocação por DM para todos de um cargo (inclusive quem está offline).
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -11,14 +12,23 @@ const ultimo = criarCache({ ttl: 5 * 60_000, max: 5000 }); // 1 alerta a cada 5 
 
 async function painel(ctx) {
   const cfg = await ctx.cfg();
-  return kit.msg(kit.painel('alerta', [
-    ...kit.cabecalho('alerta', 'Alerta Geral', 'Convoque a facção por mensagem direta. Chega até para quem está offline.'),
+  const papel = cfg.cargo_alerta_id ? ctx.guild?.roles?.cache?.get(cfg.cargo_alerta_id) : null;
+  const t = await topoVivo(ctx.guild, 'alerta', {
+    titulo: 'Alerta Geral', sub: 'Convoque a facção por mensagem direta. Chega até para quem está offline.',
+    kpis: [
+      { rotulo: 'Cargo convocado', valor: papel?.name || '—' },
+      { rotulo: 'Membros no cargo', valor: papel?.members?.size ?? '—' },
+    ],
+    ajustes: [{ rotulo: 'Cargo convocado', ok: !!cfg.cargo_alerta_id }],
+  });
+  return { ...kit.msg(kit.painel('alerta', [
+    ...t.itens,
     kit.sep(),
     kit.texto(kit.campo('Cargo convocado', kit.cargo(cfg.cargo_alerta_id))),
     kit.sep(),
     nav.seletorCargo('cargo_alerta_id', 'alerta', 'Cargo que recebe o alerta', cfg.cargo_alerta_id),
     nav.voltar([kit.botao({ id: 'alerta:disparar', rotulo: 'Disparar alerta', estilo: 'perigo', emoji: 'alerta', desativado: !cfg.cargo_alerta_id })]),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 module.exports = {

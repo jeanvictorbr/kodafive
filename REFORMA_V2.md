@@ -359,3 +359,36 @@ Prévia aprovada: `design/previa-v3.html` e `design/previa/*.png`.
 - Escada guardada 60 s por servidor e apagada a cada decisão ou mudança de regra.
 - Emojis novos: `bar_[v|r|g|o][i|m|f]` e `dot_verde/amarelo/vermelho`, gerados por `design/emoji-barra.js` e enviados sozinhos na largada. Sem eles, a barra cai para a versão em texto.
 - `npm test`: **241 interações**, nenhum problema.
+
+## 02/12/2026: Visual novo em TODOS os painéis (topo vivo)
+Pedido do dono depois de ver o Recrutamento antigo: levar o visual novo para o bot inteiro, direto, sem prévia.
+
+### Topo vivo (`src/ui/topo.js` + `paineis.topo`)
+- Cada painel de administração abre com uma faixa em imagem 1500×500 na cor do módulo:
+  - ícone do módulo (ou o **medidor da nota** na Central e no Índice de Saúde);
+  - nome da facção, título, frase curta;
+  - **até 4 números reais** do servidor (com 3, o último ocupa a linha toda; com 1, fica grande no meio);
+  - **barra de configuração em segmentos** ("CONFIGURAÇÃO 2/3" ou "CONFIGURAÇÃO COMPLETA").
+- Faltou configurar algo: a frase vira **"Para funcionar, falta: …"** e o mesmo aviso aparece em texto, com selo vermelho, embaixo da imagem.
+- Campos de canal/cargo vazios mostram **🔴 falta escolher** em vez de "não definido".
+- Módulos: Central, Recrutamento, Farm, Tribunal, Plantão, Rede, Patentes, Tags, Alerta, Expurgo, Respostas, Diplomacia, Sugestões, Saúde, Organograma, Boletim e Premium.
+- **Central:**
+  - nota de saúde no medidor;
+  - números: em serviço agora, fichas aguardando, farm do ciclo e punições em 30 dias;
+  - lista do que falta, com **botões "Configurar …"** que abrem direto o módulo pendente.
+- **Recrutamento (admin):**
+  - números: aguardando, aprovados em 30 dias, taxa de aprovação e tempo médio de resposta;
+  - **fila das fichas** que estão esperando.
+- **Alistamento público:** sem banner próprio, vira um **cartão com o emblema do servidor**, título grande, 3 passos e o selo da Rede quando a facção participa. Com banner próprio, continua usando o banner.
+- **Vitrine do Farm:** imagem com as metas, as barras de progresso e o **pódio do ciclo com fotos**. Atualiza com espera e nova tentativa quando a fila está cheia, igual ao Bate-Ponto. As barras em texto viraram barra viva.
+
+### Robustez
+- **JPEG 90 em vez de PNG** nos painéis: ~90 KB em vez de ~600 KB, e 5× mais rápido de gerar.
+- **Memória da tela liberada logo após gerar** (`entregar` em `paineis.js` e no cartão do boletim). 40 imagens seguidas: pico de **164 → 73 MB**.
+- Fila de desenho subiu de 40 para **120** pedidos.
+- Carga de 300 servidores ao mesmo tempo: **122 com imagem em 1,8 s**, o resto em texto, **zero erros**, pico de **95 MB**. Antes: 42 com imagem, pico de 179 MB.
+- Imagem pronta guardada 90 s (no máximo 40), só quando os dados são **idênticos**. Número mudou, imagem nova.
+- Canal sem a permissão **Anexar arquivos**: o alistamento e a vitrine saem na versão sem imagem, em vez de falhar. A mensagem de erro cita as 3 permissões.
+- Teste pegou e corrigiu um caso: cargo sem lista de membros em cache derrubava o painel do Alerta. Agora mostra "—".
+- **Laboratório:** novos testes para a Central, o cartão de alistamento, a vitrine do farm e o Índice de Saúde.
+- `npm test`: **249 interações**, nenhum problema. Os testes cobrem imagem, queda para texto e canal sem permissão de anexo.

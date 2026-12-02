@@ -95,7 +95,7 @@ async function painelPublico(guild, cfg) {
 
   return {
     ...kit.msg(kit.painel('ponto', [
-      png ? kit.galeria('attachment://ponto.png') : kit.galeria(T.banner('ponto')),
+      png ? kit.galeria('attachment://ponto.jpg') : kit.galeria(T.banner('ponto')),
       png ? null : kit.texto(`# ${T.e('ponto')} Bate-Ponto\nRegistre o início e o fim do seu serviço. Suas horas entram no ranking e no relatório da liderança.`),
       kit.texto(resumo),
       png ? (n.ativos.length ? kit.texto(`-# Em serviço: ${nomes}`) : null) : kit.texto(`### Em serviço agora • ${n.ativos.length}\n${listaTexto}`),
@@ -108,7 +108,7 @@ async function painelPublico(guild, cfg) {
       ),
       kit.rodape(`${faccao} • atualiza sozinho a cada entrada e saída • fecha após ${cfg.ponto_max_horas || 12}h`),
     ])),
-    ...(png ? { files: [{ attachment: png, name: 'ponto.png' }] } : {}),
+    ...(png ? { files: [{ attachment: png, name: 'ponto.jpg' }] } : {}),
   };
 }
 

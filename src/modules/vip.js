@@ -1,6 +1,7 @@
 // KodaFive Premium: ativação por chave, validade e expiração automática.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -37,8 +38,15 @@ async function painel(ctx) {
   const validade = !ativo ? 'Plano **Essencial** (gratuito)'
     : gratis && !cfg.is_vip ? 'Liberado para todos durante a campanha'
     : cfg.vip_expira_em ? `Válido até ${ts(cfg.vip_expira_em, 'D')} (${ts(cfg.vip_expira_em, 'R')})` : 'Vitalício';
-  return kit.msg(kit.painel('vip', [
-    ...kit.cabecalho('vip', 'KodaFive Premium', ativo ? '💎 **Ativo neste servidor.**' : 'Desbloqueie a operação completa da sua facção.'),
+  const t = await topoVivo(ctx.guild, 'vip', {
+    titulo: 'KodaFive Premium', sub: ativo ? 'Ativo neste servidor. Todas as funções liberadas.' : 'Desbloqueie a operação completa da sua facção.',
+    kpis: [
+      { rotulo: 'Plano', valor: ativo ? 'Premium' : 'Essencial', tom: ativo ? 'ok' : null },
+      { rotulo: 'Validade', valor: !ativo ? '—' : gratis && !cfg.is_vip ? 'Campanha' : cfg.vip_expira_em ? new Date(cfg.vip_expira_em).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Vitalício' },
+    ],
+  });
+  return { ...kit.msg(kit.painel('vip', [
+    ...t.itens,
     kit.sep(),
     kit.texto(kit.campo('Situação', validade)),
     kit.sep(),
@@ -49,7 +57,7 @@ async function painel(ctx) {
       kit.botao({ url: T.MARCA.site, rotulo: 'Adquirir Premium' }),
     ]),
     kit.rodape(),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 async function resgatar(gid, uid, chave) {

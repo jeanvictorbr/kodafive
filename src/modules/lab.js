@@ -129,6 +129,25 @@ const TESTES = {
     e: '🪜', nome: 'Promoção: escada da facção', desc: 'Painel da liderança com a escada (usa as regras deste servidor)', pesado: true,
     run: (ctx) => require('./promocao').painel(ctx, 'escada'),
   },
+  central_topo: {
+    e: '🛰️', nome: 'Central com topo vivo', desc: 'A Central de Comando deste servidor com nota, números e próximos passos', pesado: true,
+    run: (ctx) => require('./qg').home(ctx),
+  },
+  rh_alistamento: {
+    e: '🪪', nome: 'Recrutamento: cartão de alistamento', desc: 'Painel público com o emblema da facção (como os candidatos veem)', pesado: true,
+    run: async (ctx) => {
+      const cfg = await require('../repo/config').obter(ctx.gid);
+      return require('./rh').painelPublico(ctx.guild, { ...cfg, painel_banner: null }, await require('./rede').participa(ctx.gid).catch(() => false));
+    },
+  },
+  farm_vitrine: {
+    e: '📦', nome: 'Farm: vitrine em imagem', desc: 'Vitrine pública com as metas e o pódio do ciclo atual', pesado: true,
+    run: async (ctx) => require('./farm').vitrine(ctx.gid, await require('../repo/config').obter(ctx.gid), ctx.guild),
+  },
+  saude_topo: {
+    e: '🩺', nome: 'Índice de Saúde com medidor', desc: 'Nota de 0 a 100 deste servidor no novo topo', pesado: true,
+    run: (ctx) => require('./saude').painel(ctx),
+  },
   boletim_real: {
     e: '📰', nome: 'Boletim: semana real', desc: 'Boletim completo com os números de verdade deste servidor', pesado: true,
     run: async (ctx) => require('./boletim').completo(ctx.guild, await require('../repo/config').obter(ctx.gid)),

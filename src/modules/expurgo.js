@@ -1,6 +1,7 @@
 // Expurgo de inativos (Premium): aviso por DM antes, depois uma única ação. Nada de spam no log.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -91,8 +92,22 @@ async function painel(ctx) {
   const c = await conf(ctx.gid);
   const cfg = await ctx.cfg();
   const op = (lista, sel, sufixo) => lista.map(d => ({ rotulo: d ? `${d} ${sufixo}` : 'Não usar', valor: String(d), padrao: d === sel }));
-  return kit.msg(kit.painel('expurgo', [
-    ...kit.cabecalho('expurgo', 'Expurgo de Inativos', 'Todo dia às 12h: avisa por DM quem está sumindo e, se não voltar, retira o cargo.'),
+  const t = await topoVivo(ctx.guild, 'expurgo', {
+    titulo: 'Expurgo de Inativos', sub: 'Todo dia às 12h: avisa por DM quem está sumindo e, se não voltar, retira o cargo.',
+    kpis: [
+      { rotulo: 'Situação', valor: c.ativo ? 'Ligado' : 'Desligado', tom: c.ativo ? 'ok' : null },
+      { rotulo: 'Dias sem ponto', valor: c.dias_sem_ponto || '—' },
+      { rotulo: 'Dias sem farm', valor: c.dias_sem_farm || '—' },
+      { rotulo: 'Aviso prévio', valor: c.aviso_dias ? `${c.aviso_dias} dias` : '—' },
+    ],
+    ajustes: [
+      { rotulo: 'Regra de dias', ok: !!(c.dias_sem_ponto || c.dias_sem_farm) },
+      { rotulo: 'Cargo da facção', ok: !!(c.cargo_remover_id || cfg.cargo_aprovado_id) },
+      { rotulo: 'Canal de registro', ok: !!c.canal_log_id },
+    ],
+  });
+  return { ...kit.msg(kit.painel('expurgo', [
+    ...t.itens,
     kit.sep(),
     kit.texto([
       `${kit.status(c.ativo, 'Ligado', 'Desligado')}`,
@@ -116,7 +131,7 @@ async function painel(ctx) {
       kit.botao({ id: 'expurgo:alternar', rotulo: c.ativo ? 'Desligar' : 'Ligar', estilo: c.ativo ? 'perigo' : 'sucesso' }),
       kit.botao({ id: 'expurgo:simular', rotulo: 'Simular agora', estilo: 'primario', emoji: { name: '🔎' } }),
     ]),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 module.exports = {

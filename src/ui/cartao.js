@@ -332,7 +332,7 @@ async function gerar(d) {
   const dest = d.destaque ? { ...d.destaque, nome: limpo(d.destaque.nome) } : null;
   const itens = d.top.itens.map(i => ({ ...i, nome: limpo(i.nome) }));
 
-  const desenhar = (W, H, story) => {
+  const desenhar = async (W, H, story) => {
     const c = M.createCanvas(W, H), x = c.getContext('2d');
     const P = story ? 80 : 72;
     fundo(x, W, H, cor, d.semente);
@@ -365,7 +365,9 @@ async function gerar(d) {
       ranking(x, P, y, W - P * 2, H - 104 - y, d.top.titulo, itens, tops, cor);
     }
     rodape(x, W, H, logo, P);
-    return c.encode('png');
+    const buf = await c.encode('png');
+    try { c.width = 1; c.height = 1; } catch { /* só economia de memória */ }
+    return buf;
   };
   const [feed, story] = await Promise.all([desenhar(1080, 1350, false), desenhar(1080, 1920, true)]);
   return { feed, story, cor };

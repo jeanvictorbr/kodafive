@@ -1,6 +1,7 @@
 // Respostas automáticas (Premium): palavra-chave → resposta. Zero consulta ao banco por mensagem (cache).
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const cfgRepo = require('../repo/config');
 const { criarCache } = require('../core/cache');
@@ -24,8 +25,16 @@ async function regras(gid) {
 async function painel(ctx) {
   const cfg = await ctx.cfg();
   const rows = await db.rows('SELECT id, palavra_chave, resposta FROM auto_resposta WHERE guild_id = $1 ORDER BY id', [ctx.gid]);
-  return kit.msg(kit.painel('faq', [
-    ...kit.cabecalho('faq', 'Respostas Automáticas', 'Quando alguém escrever a palavra-chave, o bot responde na hora.'),
+  const t = await topoVivo(ctx.guild, 'faq', {
+    titulo: 'Respostas Automáticas', sub: 'Quando alguém escrever a palavra-chave, o bot responde na hora.',
+    kpis: [
+      { rotulo: 'Situação', valor: cfg.faq_ativo !== false ? 'Ligado' : 'Desligado', tom: cfg.faq_ativo !== false ? 'ok' : null },
+      { rotulo: 'Respostas', valor: `${rows.length}/${LIMITE}` },
+    ],
+    ajustes: [{ rotulo: 'Criar a primeira resposta', ok: rows.length > 0 }],
+  });
+  return { ...kit.msg(kit.painel('faq', [
+    ...t.itens,
     kit.sep(),
     kit.texto(`${kit.status(cfg.faq_ativo !== false, 'Ligado', 'Desligado')} • **${rows.length}/${LIMITE}** respostas\n` +
       (rows.length ? rows.map(r => `\`${r.palavra_chave}\` → ${r.resposta.slice(0, 70).replace(/\n/g, ' ')}${r.resposta.length > 70 ? '…' : ''}`).join('\n') : '-# Exemplo: `ip` → endereço de conexão da cidade.')),
@@ -36,7 +45,7 @@ async function painel(ctx) {
       kit.botao({ id: 'faq:alternar', rotulo: cfg.faq_ativo !== false ? 'Desligar' : 'Ligar', estilo: cfg.faq_ativo !== false ? 'perigo' : 'sucesso' }),
     ),
     nav.voltar(),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
 module.exports = {

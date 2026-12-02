@@ -86,7 +86,9 @@ const mkMsg = (cid, p) => ({
 const canais = new Map();
 const mkCanal = (id) => canais.get(id) || canais.set(id, {
   id, isTextBased: () => true,
-  send: async (p) => { const v = validarPayload(p, `envio #${id}`); erros.push(...v); enviados.push({ id, p }); return mkMsg(id, p); },
+  send: async (p) => {
+    if (id.startsWith('c-semanexo') && p?.files?.length) throw new Error('Missing Permissions');
+    const v = validarPayload(p, `envio #${id}`); erros.push(...v); enviados.push({ id, p }); return mkMsg(id, p); },
   messages: { fetch: async () => null },
 }).get(id);
 
@@ -172,6 +174,7 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
 
 // ---------------- execução ----------------
 (async () => {
+  let i;
   const { PGlite } = await import('@electric-sql/pglite');
   const pg = new PGlite();
   db.usarDriver({
@@ -199,9 +202,11 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   console.log('✔ botões da v1 redirecionados');
 
   // Central e todos os módulos
-  await clicar('/kodafive', { tipo: 'comando', comando: 'kodafive' });
+  i = await clicar('/kodafive', { tipo: 'comando', comando: 'kodafive' });
+  assert(i.resp.some(([, p]) => p?.files?.[0]?.name === 'topo.jpg' && Buffer.isBuffer(p.files[0].attachment)), 'Central sem topo em imagem');
+  assert(texto(i).includes('attachment://topo.jpg') && texto(i).includes('qg:abrir:rh'), 'Central sem imagem ou sem próximo passo clicável');
   const { MENU } = { MENU: ['rh', 'ponto', 'farm', 'plantao', 'tribunal', 'rede', 'xp', 'promocao', 'tags', 'alerta', 'saude', 'boletim', 'organo', 'expurgo', 'faq', 'aliancas', 'sugestoes', 'vip'] };
-  let i = await clicar('qg:ir boletim sem premium', { tipo: 'menu', id: 'qg:ir', valores: ['boletim'], msg: {} });
+  i = await clicar('qg:ir boletim sem premium', { tipo: 'menu', id: 'qg:ir', valores: ['boletim'], msg: {} });
   assert(texto(i).includes('Recurso Premium'), 'módulo premium deveria mostrar oferta');
   await clicar('/dev', { tipo: 'comando', comando: 'dev' });
   await clicar('dev:gratis', { tipo: 'botao', id: 'dev:gratis', msg: {} });
@@ -235,6 +240,14 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   for (const r of ['rh:ranking', 'rh:visual', 'rh:publicar']) await clicar(r, { tipo: 'botao', id: r, msg: {} });
   await clicar('rh:visual_ok', { tipo: 'modal', id: 'rh:visual_ok', campos: { titulo: 'Vem pra família', desc: '', banner: '', formato: '{nome} [{id}]' }, msg: {} });
   await clicar('rh:publicar_ok', { tipo: 'menu', id: 'rh:publicar_ok', valores: ['c-pub'], msg: {} });
+  let pub = enviados.filter(e => e.id === 'c-pub').pop()?.p;
+  assert(pub?.files?.[0]?.name === 'alistamento.jpg' && JSON.stringify(pub.components).includes('attachment://alistamento.jpg'), 'alistamento sem cartão em imagem');
+  // canal sem permissão de anexar: publica sem a imagem gerada, sem erro
+  i = await clicar('rh:publicar_ok sem anexo', { tipo: 'menu', id: 'rh:publicar_ok', valores: ['c-semanexo-rh'], msg: {} });
+  pub = enviados.filter(e => e.id === 'c-semanexo-rh').pop()?.p;
+  assert(pub && !pub.files && texto(i).includes('Painel publicado'), 'alistamento não caiu para a versão sem imagem');
+  i = await clicar('qg:abrir rh', { tipo: 'botao', id: 'qg:abrir:rh', msg: {} });
+  assert(texto(i).includes('attachment://topo.jpg') && texto(i).includes('Canal de fichas'), 'painel do RH sem topo');
 
   // Ponto
   await clicar('ponto:publicar_ok', { tipo: 'menu', id: 'ponto:publicar_ok', valores: ['c-pp'], msg: {} });
@@ -249,17 +262,24 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   await clicar('ponto:max', { tipo: 'menu', id: 'ponto:max', valores: ['8'], msg: {} });
   // painel ao vivo: imagem anexada + resumo; ranking público
   let pp = enviados.filter(e => e.id === 'c-pp').pop()?.p;
-  assert(pp?.files?.[0]?.name === 'ponto.png' && Buffer.isBuffer(pp.files[0].attachment), 'painel do ponto sem imagem ao vivo');
-  assert(JSON.stringify(pp.components).includes('attachment://ponto.png'), 'painel do ponto não mostra a imagem');
+  assert(pp?.files?.[0]?.name === 'ponto.jpg' && Buffer.isBuffer(pp.files[0].attachment), 'painel do ponto sem imagem ao vivo');
+  assert(JSON.stringify(pp.components).includes('attachment://ponto.jpg'), 'painel do ponto não mostra a imagem');
   i = await clicar('ponto:top', { tipo: 'botao', id: 'ponto:top', uid: 'u2', msg: {} });
   assert(texto(i).includes('Ranking de horas'), 'ranking público do ponto não abriu');
   // sem espaço na fila de desenho: o painel sai em texto, sem erro
   const paineisUI = require('../src/ui/paineis');
   paineisUI.FILA.max = 0;
+  require('../src/ui/topo').esquecer(); // imagens já prontas continuam valendo; aqui testamos sem nenhuma
+  i = await clicar('/kodafive sem imagem', { tipo: 'comando', comando: 'kodafive' });
+  assert(!i.resp.some(([, p]) => p?.files?.length) && texto(i).includes('Implanta'), 'Central não caiu para texto');
+  for (const m of ['tribunal', 'farm', 'saude', 'rede']) {
+    i = await clicar(`qg:abrir ${m} sem imagem`, { tipo: 'botao', id: `qg:abrir:${m}`, msg: {} });
+    assert(!texto(i).includes('attachment://topo.jpg'), `${m} não caiu para texto`);
+  }
   await clicar('ponto:publicar_ok sem imagem', { tipo: 'menu', id: 'ponto:publicar_ok', valores: ['c-pp2'], msg: {} });
   pp = enviados.filter(e => e.id === 'c-pp2').pop()?.p;
   assert(pp && !pp.files && JSON.stringify(pp.components).includes('Em serviço agora'), 'painel do ponto não caiu para texto');
-  paineisUI.FILA.max = 40;
+  paineisUI.FILA.max = 120;
 
   // Farm
   await clicar('farm:nova_ok', { tipo: 'modal', id: 'farm:nova_ok', campos: { item: 'Pó de ferro', qtd: '500' }, msg: {} });
@@ -283,6 +303,10 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   await clicar('farm:invalidar', { tipo: 'botao', id: `farm:invalidar:${ent.id}`, msg: { id: 'mx', components: [{ toJSON: () => ({ type: 17, components: [{ type: 10, content: 'x' }, { type: 1, components: [{ type: 2, style: 4, custom_id: 'a', label: 'b' }] }] }) }] } });
   for (const r of ['farm:ranking', 'farm:remover', 'farm:publicar', 'farm:resetar']) await clicar(r, { tipo: 'botao', id: r, msg: {} });
   await clicar('farm:publicar_ok', { tipo: 'menu', id: 'farm:publicar_ok', valores: ['c-vit'], msg: {} });
+  const vit = enviados.filter(e => e.id === 'c-vit').pop()?.p;
+  assert(vit?.files?.[0]?.name === 'farm.jpg' && JSON.stringify(vit.components).includes('attachment://farm.jpg'), 'vitrine do farm sem imagem');
+  await clicar('farm:publicar_ok sem anexo', { tipo: 'menu', id: 'farm:publicar_ok', valores: ['c-semanexo-farm'], msg: {} });
+  assert(enviados.some(e => e.id === 'c-semanexo-farm' && !e.p.files), 'vitrine não caiu para texto sem permissão de anexo');
   await clicar('farm:resetar_ok', { tipo: 'botao', id: 'farm:resetar_ok', msg: {} });
 
   // Plantão
@@ -491,7 +515,7 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   assert(texto(i).includes('já foi decidida'));
   i = await clicar('/perfil com progresso', { tipo: 'comando', comando: 'perfil', uid: 'u2' });
   assert(texto(i).includes('Rumo a'), '/perfil sem progresso da promoção');
-  assert(i.resp.some(([, p]) => p?.files?.[0]?.name === 'perfil.png'), '/perfil sem cartão em imagem');
+  assert(i.resp.some(([, p]) => p?.files?.[0]?.name === 'perfil.jpg'), '/perfil sem cartão em imagem');
   for (const aba of ['conquistas', 'historico', 'ranking', 'perfil', 'inexistente']) {
     i = await clicar(`xp:aba ${aba}`, { tipo: 'botao', id: `xp:aba:u2:${aba}`, msg: {} });
     const p = i.resp[i.resp.length - 1][1];
@@ -523,7 +547,7 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   assert(!(await db.one("SELECT 1 AS x FROM promo_sugestoes WHERE user_id = 'u2' AND status = 'pendente'")), 'sugestão de quem saiu continuou pendente');
   // abas do painel: escada em imagem, regras, quase lá, histórico, pendentes
   i = await clicar('promocao:aba escada', { tipo: 'botao', id: 'promocao:aba:escada', msg: {} });
-  assert(i.resp.some(([, p]) => p?.files?.[0]?.name === 'escada.png'), 'escada sem imagem');
+  assert(i.resp.some(([, p]) => p?.files?.[0]?.name === 'escada.jpg'), 'escada sem imagem');
   for (const aba of ['regras', 'quase', 'historico', 'xyz']) {
     i = await clicar(`promocao:aba ${aba}`, { tipo: 'botao', id: `promocao:aba:${aba}`, msg: {} });
     const p = i.resp[i.resp.length - 1][1];
@@ -542,7 +566,7 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   assert(!ultima.files && JSON.stringify(ultima.components).includes('membros'), 'escada não caiu para texto');
   i = await clicar('/perfil sem imagem', { tipo: 'comando', comando: 'perfil', uid: 'u3' });
   assert(!i.resp.some(([, p]) => p?.files?.length) && texto(i).includes('XP acumulado'), '/perfil não caiu para texto');
-  paineisUI.FILA.max = 40;
+  paineisUI.FILA.max = 120;
   await clicar('promocao:remover', { tipo: 'botao', id: `promocao:remover:${regra.id}`, msg: {} });
   i = await clicar('promocao:aba sem regras', { tipo: 'botao', id: 'promocao:aba:escada', msg: {} });
   assert(texto(i).includes('Comece pela primeira regra'), 'estado vazio da promoção não apareceu');

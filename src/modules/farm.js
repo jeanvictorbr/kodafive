@@ -8,6 +8,9 @@ const xp = require('../repo/xp');
 const dc = require('../core/discord');
 const { ts } = require('../core/time');
 const { emLotes } = require('../core/scheduler');
+const paineis = require('../ui/paineis');
+const { topoVivo } = require('../ui/topo');
+const L = require('../core/log').log('farm');
 
 const CICLOS = { diario: 'Diário', semanal: 'Semanal', quinzenal: 'Quinzenal', mensal: 'Mensal' };
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -46,8 +49,30 @@ async function painel(ctx) {
   const cfg = await ctx.cfg();
   const prog = await progressoCiclo(ctx.gid, cfg);
   const individual = (cfg.farm_modo || 'individual') === 'individual';
-  return kit.msg(kit.painel('farm', [
-    ...kit.cabecalho('farm', 'Metas de Farm', 'Entrega com print no próprio formulário e vitrine que se atualiza sozinha.'),
+  const [top, ent] = await Promise.all([
+    topCiclo(ctx.gid, cfg, 1),
+    db.one(`SELECT COUNT(*) FILTER (WHERE status = 'validado')::int AS ok, COUNT(DISTINCT user_id) FILTER (WHERE status = 'validado')::int AS gente
+            FROM entregas_farm WHERE guild_id = $1 AND data_registro >= $2`, [ctx.gid, cfg.farm_ciclo_inicio || new Date(0)]).catch(() => null),
+  ]);
+  const coletivo = prog.length ? Math.round(prog.reduce((s2, m) => s2 + Math.min(1, m.total / Math.max(1, m.meta_quantidade)), 0) / prog.length * 100) : null;
+  const t = await topoVivo(ctx.guild, 'farm', {
+    titulo: 'Metas de Farm',
+    sub: 'Entrega com print no próprio formulário e vitrine que se atualiza sozinha.',
+    kpis: [
+      { rotulo: 'Metas ativas', valor: prog.length },
+      { rotulo: 'Entregas no ciclo', valor: ent ? kit.num(ent.ok) : '—' },
+      individual ? { rotulo: 'Membros entregando', valor: ent ? ent.gente : '—', tom: ent?.gente ? 'ok' : null }
+        : { rotulo: 'Meta coletiva', valor: coletivo == null ? '—' : `${coletivo}%`, tom: coletivo >= 100 ? 'ok' : null },
+      { rotulo: 'Destaque', valor: top[0] ? kit.num(top[0].total) : '—' },
+    ],
+    ajustes: [
+      { rotulo: 'Pelo menos uma meta', ok: prog.length > 0 },
+      { rotulo: 'Canal de registro das entregas', ok: !!cfg.canal_log_farm_id },
+      { rotulo: 'Vitrine publicada', ok: !!cfg.canal_vitrine_farm },
+    ],
+  });
+  return { ...kit.msg(kit.painel('farm', [
+    ...t.itens,
     kit.sep(),
     kit.texto([
       kit.campo('Modo da meta', individual ? '👤 **Individual** — cada membro precisa bater a própria meta' : '👥 **Coletiva** — a facção soma junto'),
@@ -56,7 +81,7 @@ async function painel(ctx) {
       kit.campo('Print obrigatório', cfg.farm_exigir_print === false ? 'Não' : 'Sim'),
     ].join('\n')),
     kit.sep(),
-    kit.texto(prog.length ? `### Metas do ciclo\n${prog.map(m => `**${m.item_nome}** • meta ${kit.num(m.meta_quantidade)}${individual ? ' por membro' : ''}\n${individual ? `-# ${kit.num(m.total)} entregues por ${m.membros} membros` : kit.barra(m.total, m.meta_quantidade)}`).join('\n')}` : '### Metas do ciclo\nNenhuma meta criada. Comece em **Nova meta**.'),
+    kit.texto(prog.length ? `### Metas do ciclo\n${prog.map(m => `**${m.item_nome}** • meta ${kit.num(m.meta_quantidade)}${individual ? ' por membro' : ''}\n${individual ? `-# ${kit.num(m.total)} entregues por ${m.membros} membros` : kit.barraViva(m.total / Math.max(1, m.meta_quantidade), { cor: m.total >= m.meta_quantidade ? 'g' : 'v' })}`).join('\n')}` : `### Metas do ciclo\n${kit.selo('vermelho')} Nenhuma meta criada. Comece em **Nova meta**.`),
     kit.sep(),
     kit.linha(kit.menu({ id: 'farm:ajuste', placeholder: 'Ajustar regras…', opcoes: [
       { rotulo: 'Modo individual', valor: 'modo:individual', emoji: { name: '👤' }, padrao: individual },
@@ -76,38 +101,74 @@ async function painel(ctx) {
       kit.botao({ id: 'farm:resetar', rotulo: 'Reiniciar ciclo', estilo: 'perigo', emoji: 'atualizar' }),
     ),
     nav.voltar([kit.botao({ id: 'farm:publicar', rotulo: 'Publicar vitrine', estilo: 'primario', emoji: 'publicar' })]),
-  ]), { efemero: true });
+  ]), { efemero: true }), ...t.anexo };
 }
 
-async function vitrine(gid, cfg) {
+const resetCurto = (cfg) => proximoReset(cfg).replace(/\*\*/g, '');
+const nomeFaccao = (guild, cfg) => (cfg.nome_faccao && cfg.nome_faccao !== 'Nossa Facção' ? cfg.nome_faccao : guild?.name || 'Facção');
+
+// Vitrine pública: imagem com as metas e o pódio do ciclo; se a imagem não sair, o mesmo conteúdo em texto.
+async function vitrine(gid, cfg, guild = null) {
   const [prog, top] = await Promise.all([progressoCiclo(gid, cfg), topCiclo(gid, cfg, 5)]);
   const individual = (cfg.farm_modo || 'individual') === 'individual';
-  return kit.msg(kit.painel('farm', [
-    kit.galeria(T.banner('farm')),
-    kit.texto(`# ${T.e('farm')} Metas de Farm\n${individual ? 'Cada membro tem a **própria meta** no ciclo.' : 'Meta **coletiva**: toda entrega soma para a facção.'} Entregue pelo botão abaixo com o print do inventário.\n-# Ciclo ${(CICLOS[cfg.ciclo_farm] || 'Semanal').toLowerCase()} • reinicia ${proximoReset(cfg)}`),
+  let png = null;
+  if (guild) {
+    try {
+      const pessoas = await Promise.all(top.slice(0, 3).map(async (t) => {
+        const m = await dc.membro(guild, t.user_id);
+        return { nome: m?.displayName || m?.user?.username || 'Membro', total: t.total, avatarUrl: m?.user?.displayAvatarURL?.({ extension: 'png', size: 128 }) || null };
+      }));
+      png = await paineis.farm(`farm:${gid}`, {
+        faccao: nomeFaccao(guild, cfg), individual, ciclo: CICLOS[cfg.ciclo_farm] || 'Semanal', reinicia: resetCurto(cfg),
+        metas: prog.slice(0, 6).map(m => ({ nome: m.item_nome, total: m.total, meta: m.meta_quantidade, membros: m.membros })),
+        top: pessoas, semente: gid,
+      });
+    } catch (e) { L.debug('vitrine sem imagem', e?.message); png = null; }
+  }
+  const resto = prog.length > 6 ? prog.slice(6) : [];
+  const linhasMeta = (lista) => lista.map(m => `**${m.item_nome}** — ${individual ? `meta de ${kit.num(m.meta_quantidade)} por membro` : `${kit.num(m.total)} / ${kit.num(m.meta_quantidade)}`}\n${individual ? `-# ${m.membros} membros já entregaram` : kit.barraViva(m.total / Math.max(1, m.meta_quantidade), { cor: m.total >= m.meta_quantidade ? 'g' : 'v' })}`).join('\n');
+  const comoFunciona = `${individual ? 'Cada membro tem a **própria meta** no ciclo.' : 'Meta **coletiva**: toda entrega soma para a facção.'} Entregue pelo botão abaixo com o print do inventário.`;
+  const msg = kit.msg(kit.painel('farm', png ? [
+    kit.galeria('attachment://farm.jpg'),
+    kit.texto(`${comoFunciona}${top.length ? `\n-# 🥇 Destaque do ciclo: <@${top[0].user_id}> (${kit.num(top[0].total)} itens)` : ''}`),
+    resto.length ? kit.texto(linhasMeta(resto)) : null,
     kit.sep(),
-    kit.texto(prog.length ? prog.map(m => `**${m.item_nome}** — ${individual ? `meta de ${kit.num(m.meta_quantidade)} por membro` : `${kit.num(m.total)} / ${kit.num(m.meta_quantidade)}`}\n${individual ? `-# ${m.membros} membros já entregaram` : kit.barra(m.total, m.meta_quantidade)}`).join('\n') : '-# Nenhuma meta ativa.'),
+    botoesVitrine(),
+    kit.rodape(`${nomeFaccao(guild, cfg)} • atualiza sozinha a cada entrega`),
+  ] : [
+    kit.galeria(T.banner('farm')),
+    kit.texto(`# ${T.e('farm')} Metas de Farm\n${comoFunciona}\n-# Ciclo ${(CICLOS[cfg.ciclo_farm] || 'Semanal').toLowerCase()} • reinicia ${proximoReset(cfg)}`),
+    kit.sep(),
+    kit.texto(prog.length ? linhasMeta(prog) : '-# Nenhuma meta ativa.'),
     top.length ? kit.sep() : null,
     top.length ? kit.texto(`### Destaques do ciclo\n${top.map((t, i) => `${kit.medalha(i)} <@${t.user_id}> • ${kit.num(t.total)} itens`).join('\n')}`) : null,
     kit.sep(),
-    kit.linha(
-      kit.botao({ id: 'farm:entregar', rotulo: 'Registrar entrega', estilo: 'sucesso', emoji: 'farm' }),
-      kit.botao({ id: 'farm:meu', rotulo: 'Meu progresso', emoji: 'alvo' }),
-    ),
+    botoesVitrine(),
     kit.rodape(cfg.nome_faccao),
   ]));
+  return png ? { ...msg, files: [{ attachment: png, name: 'farm.jpg' }] } : msg;
 }
 
+const botoesVitrine = () => kit.linha(
+  kit.botao({ id: 'farm:entregar', rotulo: 'Registrar entrega', estilo: 'sucesso', emoji: 'farm' }),
+  kit.botao({ id: 'farm:meu', rotulo: 'Meu progresso', emoji: 'alvo' }),
+);
+
+// Atualiza a vitrine no máximo a cada 5 s por servidor; com a fila de imagens cheia, espera um pouco antes
 const pendentes = new Map();
-function atualizarVitrine(client, gid) {
+function atualizarVitrine(client, gid, tentativa = 0) {
   if (pendentes.has(gid)) return;
   pendentes.set(gid, setTimeout(async () => {
     pendentes.delete(gid);
-    const cfg = await cfgRepo.obter(gid);
-    if (!cfg.canal_vitrine_farm) return;
-    const m = await dc.publicarOuEditar(client, cfg.canal_vitrine_farm, cfg.msg_vitrine_farm, await vitrine(gid, cfg));
-    if (m && m.id !== cfg.msg_vitrine_farm) await cfgRepo.salvar(gid, { msg_vitrine_farm: m.id });
-  }, 5000));
+    if (paineis.ocupado() && tentativa < 3) return atualizarVitrine(client, gid, tentativa + 1);
+    try {
+      const cfg = await cfgRepo.obter(gid);
+      if (!cfg.canal_vitrine_farm) return;
+      const guild = client.guilds.cache.get(gid) || null;
+      const m = await dc.publicarOuEditar(client, cfg.canal_vitrine_farm, cfg.msg_vitrine_farm, await vitrine(gid, cfg, guild));
+      if (m && m.id !== cfg.msg_vitrine_farm) await cfgRepo.salvar(gid, { msg_vitrine_farm: m.id });
+    } catch (e) { L.warn(`vitrine de ${gid} não atualizou`, e?.message || e); }
+  }, 5000 + tentativa * 10_000));
 }
 
 async function reiniciar(client, gid, por) {
@@ -188,7 +249,7 @@ module.exports = {
         atualizarVitrine(ctx.client, ctx.gid);
         return ctx.responder(kit.msg(kit.painel('farm', [
           kit.texto(`## ✅ Entrega registrada\n**${kit.num(qtd)}x ${meta.item_nome}**${ganho.subiu ? `\n🏅 Você subiu para o nível **${ganho.nivel}** (${xp.patente(ganho.nivel)})!` : ''}`),
-          kit.texto(individual ? `Seu progresso: ${kit.barra(meu, meta.meta_quantidade)}\n-# ${kit.num(meu)} de ${kit.num(meta.meta_quantidade)}` : `Meta da facção: ${kit.barra(total, meta.meta_quantidade)}`),
+          kit.texto(individual ? `Seu progresso: ${kit.barraViva(meu / Math.max(1, meta.meta_quantidade))}\n-# ${kit.num(meu)} de ${kit.num(meta.meta_quantidade)}` : `Meta da facção: ${kit.barraViva(total / Math.max(1, meta.meta_quantidade))}`),
           bateuAgora ? kit.texto('🎯 **Meta batida!** Excelente trabalho.') : null,
         ]), { efemero: true }));
       },
@@ -203,8 +264,8 @@ module.exports = {
         const linhas = lista.map(m => {
           const tot = prog.find(p => p.id === m.id)?.total || 0;
           return individual
-            ? `**${m.item_nome}** ${m.meu >= m.meta_quantidade ? '✅' : ''}\n${kit.barra(m.meu, m.meta_quantidade)}\n-# ${kit.num(m.meu)} de ${kit.num(m.meta_quantidade)}`
-            : `**${m.item_nome}**\n${kit.barra(tot, m.meta_quantidade)}\n-# Facção: ${kit.num(tot)}/${kit.num(m.meta_quantidade)} • sua parte: ${kit.num(m.meu)}`;
+            ? `**${m.item_nome}** ${m.meu >= m.meta_quantidade ? '✅' : ''}\n${kit.barraViva(m.meu / Math.max(1, m.meta_quantidade), { cor: m.meu >= m.meta_quantidade ? 'g' : 'v' })}\n-# ${kit.num(m.meu)} de ${kit.num(m.meta_quantidade)}`
+            : `**${m.item_nome}**\n${kit.barraViva(tot / Math.max(1, m.meta_quantidade))}\n-# Facção: ${kit.num(tot)}/${kit.num(m.meta_quantidade)} • sua parte: ${kit.num(m.meu)}`;
         });
         return ctx.responder(kit.msg(kit.painel('farm', [
           kit.secao([`## ${T.e('alvo')} Meu progresso`, `-# Ciclo desde ${ts(cfg.farm_ciclo_inicio || new Date(), 'D')} • reinicia ${proximoReset(cfg)}`], kit.thumb(ctx.i.user.displayAvatarURL({ size: 128 }))),
@@ -327,8 +388,12 @@ module.exports = {
     publicar_ok: {
       run: async (ctx) => {
         const cfg = await ctx.cfg();
-        const m = await dc.enviar(ctx.client, ctx.valores[0], await vitrine(ctx.gid, cfg));
-        if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira as permissões do bot.');
+        await ctx.adiar();
+        const pub = await vitrine(ctx.gid, cfg, ctx.guild);
+        let m = await dc.enviar(ctx.client, ctx.valores[0], pub);
+        // canal sem permissão de anexar arquivos: publica em texto em vez de falhar
+        if (!m && pub.files) m = await dc.enviar(ctx.client, ctx.valores[0], await vitrine(ctx.gid, cfg));
+        if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira se o bot tem as permissões **Ver canal**, **Enviar mensagens** e **Anexar arquivos** nele.');
         await cfgRepo.salvar(ctx.gid, { canal_vitrine_farm: m.channelId, msg_vitrine_farm: m.id });
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Vitrine publicada em <#${m.channelId}>.`);

@@ -1,6 +1,7 @@
 // Expurgo de inativos (Premium): aviso por DM antes, depois uma única ação. Nada de spam no log.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { cartaoDM } = require('../ui/dm');
 const { cartaoLog, avatarDe } = require('../ui/logcard');
 const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
@@ -67,7 +68,8 @@ async function executar(client, guild, { manual = false } = {}) {
   for (const m of r.ativos) await db.query('DELETE FROM expurgo_estado WHERE guild_id = $1 AND user_id = $2', [guild.id, m.id]);
   for (const m of r.avisar) {
     await db.query('INSERT INTO expurgo_estado (guild_id, user_id, avisado_em) VALUES ($1,$2,NOW()) ON CONFLICT (guild_id, user_id) DO UPDATE SET avisado_em = NOW(), aplicado_em = NULL', [guild.id, m.id]);
-    await dc.dm(m.user, kit.msg(kit.painel('expurgo', [kit.texto(`## ⚠️ Aviso de inatividade\nVocê está inativo na facção **${nome}**.\nSe não bater ponto${c.dias_sem_farm ? ' ou entregar farm' : ''} nos próximos **${c.aviso_dias} dias**, perderá o cargo automaticamente.`), kit.rodape()], { cor: 0xF59E0B })));
+    await dc.dm(m.user, cartaoDM({ modulo: 'expurgo', emoji: '⚠️', titulo: 'Aviso de inatividade', guild, faccao: nome, cor: 0xF59E0B,
+      texto: `Identificamos que você está inativo.\nPara manter o seu cargo, registre presença${c.dias_sem_farm ? ' ou entregue farm' : ' no bate-ponto'} nos próximos **${c.aviso_dias} dias**.\nSem atividade nesse prazo, o cargo é retirado automaticamente.` }));
     await new Promise(res => setTimeout(res, 300));
   }
   const removidos = [];
@@ -76,7 +78,8 @@ async function executar(client, guild, { manual = false } = {}) {
     if (!ok) continue;
     if (c.cargo_aplicar_id) await m.roles.add(c.cargo_aplicar_id, 'KodaFive • expurgo').catch(() => {});
     await db.query('INSERT INTO expurgo_estado (guild_id, user_id, aplicado_em) VALUES ($1,$2,NOW()) ON CONFLICT (guild_id, user_id) DO UPDATE SET aplicado_em = NOW()', [guild.id, m.id]);
-    dc.dm(m.user, kit.aviso('info', `Você foi removido da facção **${nome}** por inatividade. Fale com a liderança se quiser voltar.`));
+    dc.dm(m.user, cartaoDM({ modulo: 'expurgo', emoji: '🧹', titulo: 'Cargo removido por inatividade', guild, faccao: nome, cor: 0xDC2626,
+      texto: 'O prazo de aviso terminou sem atividade registrada, e seu cargo foi retirado.\nSe quiser voltar, fale com a liderança da facção.' }));
     removidos.push(m);
   }
   if (c.canal_log_id && (r.avisar.length || removidos.length)) {

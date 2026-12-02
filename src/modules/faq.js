@@ -1,6 +1,7 @@
 // Respostas automáticas (Premium): palavra-chave → resposta. Zero consulta ao banco por mensagem (cache).
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const T = require('../ui/theme');
 const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const cfgRepo = require('../repo/config');
@@ -107,7 +108,11 @@ module.exports = {
       const k = `${msg.channelId}:${r.chave}`;
       if (cooldown.has(k)) return; // não repete a mesma resposta no mesmo canal em 20 s
       cooldown.set(k, 1);
-      await msg.reply({ content: r.resposta, allowedMentions: { repliedUser: false, parse: [] } }).catch(() => {});
+      const cartao = kit.msg(kit.painel('faq', [
+        kit.texto(r.resposta),
+        kit.texto(`-# ${T.e('faq')} Resposta automática • ${msg.guild?.name || T.MARCA.nome}`),
+      ]), { mencoes: { parse: [], replied_user: false } });
+      await msg.reply(cartao).catch(() => {});
     },
   },
 };

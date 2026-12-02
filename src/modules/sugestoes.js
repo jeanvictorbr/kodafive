@@ -1,6 +1,7 @@
 // Sugestões (Premium): o membro envia, a liderança analisa em tópico privado e o autor recebe a decisão por DM.
 const db = require('../core/db');
 const kit = require('../ui/kit');
+const { cartaoDM } = require('../ui/dm');
 const { topoVivo } = require('../ui/topo');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
@@ -107,7 +108,8 @@ module.exports = {
         const autor = await ctx.client.users.fetch(s.user_id).catch(() => null);
         if (autor && status !== 'pendente') {
           const cfg = await ctx.cfg();
-          dc.dm(autor, kit.msg(kit.painel('sugestoes', [kit.texto(`## Sua sugestão #${s.id} foi atualizada\n**${s.titulo}**\nSituação: ${STATUS[status].t}\n-# ${cfg.nome_faccao || ctx.guild.name}`)], { cor: STATUS[status].cor })));
+          dc.dm(autor, cartaoDM({ modulo: 'sugestoes', emoji: '🗳️', titulo: `Sugestão #${s.id} atualizada`, guild: ctx.guild, faccao: cfg.nome_faccao || ctx.guild.name, cor: STATUS[status].cor,
+            texto: `**${s.titulo}**\n**Situação:** ${STATUS[status].t}` }));
         }
         if (s.thread_id && (status === 'aprovada' || status === 'recusada')) {
           const th = await dc.canal(ctx.client, s.thread_id);

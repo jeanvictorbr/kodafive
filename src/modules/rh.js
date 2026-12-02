@@ -2,6 +2,7 @@
 const db = require('../core/db');
 const { ContextMenuCommandBuilder, ApplicationCommandType, InteractionContextType } = require('discord.js');
 const kit = require('../ui/kit');
+const { cartaoDM } = require('../ui/dm');
 const nav = require('../ui/nav');
 const T = require('../ui/theme');
 const cfgRepo = require('../repo/config');
@@ -149,7 +150,8 @@ async function aprovar(ctx, id) {
   if (m) {
     if (cfg.cargo_aprovado_id) await m.roles.add(cfg.cargo_aprovado_id, `Aprovado por ${ctx.i.user.tag}`).catch(() => avisos.push('não consegui entregar o cargo (verifique a posição do cargo do bot)'));
     await m.setNickname(formatarApelido(cfg.rec_apelido_formato, f.nome_rp, f.passaporte)).catch(() => avisos.push('não consegui alterar o apelido'));
-    dc.dm(m.user, kit.msg(kit.painel('rh', [kit.texto(`## ✅ Você foi aprovado!\nBem-vindo à **${cfg.nome_faccao || ctx.guild.name}**. Seu acesso já está liberado.`), kit.rodape()])));
+    dc.dm(m.user, cartaoDM({ modulo: 'rh', emoji: '✅', titulo: 'Ficha aprovada', guild: ctx.guild, faccao: cfg.nome_faccao || ctx.guild.name, cor: 0x10B981,
+      texto: 'Sua ficha foi aprovada. Bem-vindo à facção!\nSeu acesso já está liberado no servidor.' }));
   } else avisos.push('o candidato não está mais no servidor');
   if (f.recrutador_id) await db.query('INSERT INTO ranking_recrutadores (guild_id, user_id, pontos) VALUES ($1,$2,1) ON CONFLICT (guild_id, user_id) DO UPDATE SET pontos = ranking_recrutadores.pontos + 1', [ctx.gid, f.recrutador_id]);
   cfgRepo.auditar(ctx.gid, ctx.uid, 'rh.aprovar', f.user_id);
@@ -161,7 +163,8 @@ async function reprovar(ctx, id, motivo) {
   if (!f) return ctx.erro('Esta ficha já foi analisada por outra pessoa.');
   const cfg = await ctx.cfg();
   const m = await dc.membro(ctx.guild, f.user_id);
-  if (m) dc.dm(m.user, kit.msg(kit.painel('rh', [kit.texto(`## Sua ficha não foi aprovada\nFacção **${cfg.nome_faccao || ctx.guild.name}**.${motivo ? `\n**Motivo:** ${motivo}` : ''}\nVocê pode tentar de novo mais tarde.`), kit.rodape()], { cor: 0xEF4444 })));
+  if (m) dc.dm(m.user, cartaoDM({ modulo: 'rh', emoji: '📋', titulo: 'Ficha não aprovada', guild: ctx.guild, faccao: cfg.nome_faccao || ctx.guild.name, cor: 0xEF4444,
+      texto: `Sua ficha foi analisada e, desta vez, não foi aprovada.${motivo ? `\n**Motivo informado:** ${motivo}` : ''}\nVocê pode enviar uma nova ficha mais tarde.` }));
   cfgRepo.auditar(ctx.gid, ctx.uid, 'rh.reprovar', f.user_id);
   await ctx.atualizar(fichaCard(f, m?.user, { alertaRede: await rede.alertaPara(ctx.gid, f.user_id), decisao: `⛔ Reprovado por <@${ctx.uid}> ${ts(new Date(), 'R')}${motivo ? `\n**Motivo:** ${motivo}` : ''}` }));
 }

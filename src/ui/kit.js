@@ -101,7 +101,9 @@ function msg(componentes, { efemero = false, mencoes } = {}) {
 function aviso(tipo, textoAviso, { titulo } = {}) {
   const cores = { ok: 0x10B981, erro: 0xEF4444, aviso: 0xF59E0B, info: T.MARCA.cor };
   const icone = { ok: '✅', erro: '⛔', aviso: '⚠️', info: 'ℹ️' }[tipo] || '';
-  return msg(painel(null, [texto(`${icone} ${titulo ? `**${titulo}**\n` : ''}${textoAviso}`)], { cor: cores[tipo] }), { efemero: true });
+  const padrao = { ok: 'Tudo certo', erro: 'Não foi possível concluir', aviso: 'Atenção', info: 'Informação' }[tipo] || '';
+  const cabeca = titulo || padrao;
+  return msg(painel(null, [texto(`${cabeca ? `### ${icone} ${cabeca}\n` : `${icone} `}${textoAviso}`)], { cor: cores[tipo] }), { efemero: true });
 }
 
 // ---------- formulários (modais) ----------

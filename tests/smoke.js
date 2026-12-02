@@ -363,7 +363,7 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   const faqMod = router.modulos.find(m => m.nome === 'faq');
   let respondeu = null;
   await faqMod.eventos.messageCreate({ guildId: 'g1', channelId: 'c1', author: { bot: false }, content: 'qual o IP?', reply: async (p) => { respondeu = p; } });
-  assert(respondeu?.content.includes('connect'), 'FAQ não respondeu');
+  assert(JSON.stringify(respondeu?.components || []).includes('connect') && JSON.stringify(respondeu.components).includes('Resposta autom'), 'FAQ não respondeu em cartão');
   respondeu = null;
   await faqMod.eventos.messageCreate({ guildId: 'g1', channelId: 'c2', author: { bot: false }, content: 'ship de carros', reply: async (p) => { respondeu = p; } });
   assert(!respondeu, 'FAQ respondeu palavra dentro de outra');
@@ -407,6 +407,13 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   assert(texto(i).includes('Permissões do bot') && texto(i).includes('Banir membros') && texto(i).includes('falta'), 'painel de permissões não apontou o que falta');
   assert(JSON.stringify(require('../src/ui/kit').campoArquivo({ id: 'x', rotulo: 'y', tipos: 'image' })).includes('"file_types":["image"]'), 'campoArquivo sem file_types');
   delete guild.channels; guild.members.me.permissions = undefined; guild.members.me.roles = undefined;
+  // DMs e webhook do desenvolvedor no cartão padrão
+  const dmCard = JSON.stringify(require('../src/ui/dm').cartaoDM({ modulo: 'rh', emoji: 'X', titulo: 'Ficha aprovada', guild, faccao: 'Família Teste', texto: 'ok' }).components);
+  assert(dmCard.includes('Ficha aprovada') && dmCard.includes('"type":11') && dmCard.includes('Família Teste'), 'cartão de DM fora do padrão');
+  const wh = require('../src/core/log').cartaoWebhook({ title: 'Premium ativado', description: 'x', color: 1, thumbnail: { url: 'https://i/x.png' } });
+  assert(wh.type === 17 && JSON.stringify(wh).includes('Premium ativado') && JSON.stringify(wh).includes('"type":11'), 'cartão do webhook fora do padrão');
+  const av = require('../src/ui/kit').aviso('erro', 'falhou');
+  assert(JSON.stringify(av.components).includes('Não foi possível concluir'), 'aviso sem título padrão');
   // Logs com o cartão padrão (foto, título do evento, detalhes e hora)
   const logPonto = enviados.filter(e => e.id === 'c-ponto').map(e => JSON.stringify(e.p.components));
   assert(logPonto.some(t => t.includes('Entrou em serviço') && t.includes('"type":11')) && logPonto.some(t => t.includes('Saiu de serviço') && t.includes('Duração')), 'log do ponto fora do cartão padrão');

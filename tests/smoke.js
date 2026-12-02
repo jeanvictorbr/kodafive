@@ -85,7 +85,7 @@ const mkMsg = (cid, p) => ({
 });
 const canais = new Map();
 const mkCanal = (id) => canais.get(id) || canais.set(id, {
-  id, isTextBased: () => true,
+  id, isTextBased: () => true, get guild() { return guild; },
   send: async (p) => {
     if (id.startsWith('c-semanexo') && p?.files?.length) throw new Error('Missing Permissions');
     const v = validarPayload(p, `envio #${id}`); erros.push(...v); enviados.push({ id, p }); return mkMsg(id, p); },
@@ -380,6 +380,16 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   assert(texto(i).includes('imagem'), 'identidade aceitou arquivo que não é imagem');
   await clicar('identidade:restaurar', { tipo: 'botao', id: 'identidade:restaurar', msg: {} });
   assert(editadosMe.length === 1, 'restaurar não respeitou a espera entre trocas');
+  // com apelido definido, a assinatura dos painéis e vitrines vira o nome do bot naquele servidor
+  guild.members.me.nickname = 'Sentinela Norte';
+  let antesMarca = enviados.length;
+  await clicar('divulgar com identidade', { tipo: 'botao', id: 'divulgar:aqui', msg: {} });
+  const postMarca = JSON.stringify(enviados.slice(antesMarca).find(e => e.id === 'c-atual')?.p.components || []);
+  assert(postMarca.includes('Sentinela Norte') && !postMarca.includes('Koda Studios'), 'assinatura não seguiu a identidade do servidor');
+  guild.members.me.nickname = null;
+  antesMarca = enviados.length;
+  await clicar('divulgar sem identidade', { tipo: 'botao', id: 'divulgar:aqui', msg: {} });
+  assert(JSON.stringify(enviados.slice(antesMarca).find(e => e.id === 'c-atual')?.p.components || []).includes('KodaFive • Koda Studios'), 'assinatura padrão sumiu');
   i = await clicar('identidade por não-admin', { tipo: 'botao', id: 'identidade:editar', uid: 'u2', msg: {} });
   assert(texto(i).includes('Acesso restrito'), 'identidade aberta para não-admin');
   await clicar('aliancas:nova_ok', { tipo: 'modal', id: 'aliancas:nova_ok:alianca', campos: { nome: 'Os Bravos', desc: 'Parceiros desde 2025', icone: '' }, msg: {} });

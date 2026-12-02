@@ -2,6 +2,7 @@
 const kit = require('../ui/kit');
 const cfgRepo = require('../repo/config');
 const { log } = require('./log');
+const { personalizar } = require('../ui/marca');
 
 const L = log('ctx');
 const LIMITE_DEFER = 1800; // ms: o Discord dá 3 s; adiamos antes disso se o handler ainda não respondeu
@@ -43,6 +44,7 @@ class Ctx {
 
   // Substitui a mensagem do painel (botões/menus do próprio painel)
   async atualizar(payload) {
+    payload = await personalizar(this.guild, payload);
     clearTimeout(this._timer); await this._defer;
     const p = { ...trocaDeAnexos(payload), ...payload, flags: kit.FLAG_V2 };
     if (this.i.deferred || this.i.replied) return this.i.editReply(p);
@@ -52,6 +54,7 @@ class Ctx {
 
   // Abre uma resposta nova, só para quem clicou
   async responder(payload) {
+    payload = await personalizar(this.guild, payload);
     clearTimeout(this._timer); await this._defer;
     const efemero = { ...payload, flags: (payload.flags ?? kit.FLAG_V2) | kit.FLAG_EFEMERO };
     if (!this.i.deferred && !this.i.replied) return this.i.reply(efemero);

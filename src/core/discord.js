@@ -1,5 +1,6 @@
 // Atalhos seguros para a API do Discord (nunca derrubam o bot).
 const { log } = require('./log');
+const { personalizar } = require('../ui/marca');
 const L = log('discord');
 
 async function canal(client, id) {
@@ -15,7 +16,7 @@ async function membro(guild, uid) {
 async function enviar(client, canalId, payload) {
   const c = await canal(client, canalId);
   if (!c?.isTextBased?.()) return null;
-  return c.send(payload).catch(e => { L.debug(`envio falhou em ${canalId}`, e.message); return null; });
+  return c.send(await personalizar(c.guild, payload)).catch(e => { L.debug(`envio falhou em ${canalId}`, e.message); return null; });
 }
 
 async function dm(user, payload) {
@@ -26,6 +27,7 @@ async function dm(user, payload) {
 async function publicarOuEditar(client, canalId, msgId, payload) {
   const c = await canal(client, canalId);
   if (!c?.isTextBased?.()) return null;
+  payload = await personalizar(c.guild, payload);
   if (msgId) {
     const m = await c.messages.fetch(msgId).catch(() => null);
     if (m) {

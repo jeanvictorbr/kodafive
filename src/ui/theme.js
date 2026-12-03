@@ -6,7 +6,7 @@ const MARCA = {
   assinatura: 'KodaFive • Koda Studios',
   slogan: 'Gestão de facção em nível profissional.',
   cor: 0x7C3AED,
-  site: 'https://discord.gg/kodastudios',
+  site: 'https://discord.gg/sHf67Xz8ny',
 };
 
 // cor de destaque (barra lateral do painel), emoji reserva e rótulo de cada área

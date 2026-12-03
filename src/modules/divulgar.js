@@ -6,6 +6,7 @@ const { SlashCommandBuilder, InteractionContextType } = require('discord.js');
 const kit = require('../ui/kit');
 const T = require('../ui/theme');
 const dc = require('../core/discord');
+const { linkConvite } = require('../core/permbot');
 const { env } = require('../core/env');
 const { log } = require('../core/log');
 
@@ -13,11 +14,10 @@ const L = log('divulgar');
 const ARTE = path.join(__dirname, '..', '..', 'assets', 'divulgacao', 'kodafive-divulga.jpg');
 const APP_ID_PADRAO = '1530105436479557742';
 
-// Link de convite: INVITE_URL no .env manda; senão monta com o ID do próprio bot (administrador, como combinado)
+// Link de convite: INVITE_URL no .env manda; senão monta com o ID do próprio bot e só as permissões usadas
 function convite(client) {
   if (env.inviteUrl) return env.inviteUrl;
-  const id = env.appId || client?.application?.id || APP_ID_PADRAO;
-  return `https://discord.com/oauth2/authorize?client_id=${id}&permissions=8&integration_type=0&scope=bot`;
+  return linkConvite(env.appId || client?.application?.id || APP_ID_PADRAO);
 }
 
 const tipoValido = (t) => (t === 'volta' ? 'volta' : 'card');

@@ -717,6 +717,9 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   i = await clicar('divulgar:inicio:volta', { tipo: 'botao', id: 'divulgar:inicio:volta', msg: {} });
   assert(texto(i).includes('A KODA STUDIOS VOLTOU'), 'prévia do anúncio da volta não abriu');
   assert(i.resp.every(([, p]) => !p.allowed_mentions?.parse?.includes('everyone')), 'prévia do anúncio marca everyone');
+  assert(jsonVolta.includes('permissions=') && !jsonVolta.includes('permissions=8&'), 'convite ainda pede Administrador');
+  i = await clicar('/ajuda por membro comum', { tipo: 'comando', comando: 'ajuda', uid: 'u2' });
+  assert(texto(i).includes('/kodafive') && !texto(i).includes('Acesso restrito'), '/ajuda fechada ou sem comandos');
   console.log('✔ divulgação');
   await clicar('/kodafive final', { tipo: 'comando', comando: 'kodafive' });
   await clicar('painel desatualizado', { tipo: 'botao', id: 'btn_que_nao_existe', msg: {} });

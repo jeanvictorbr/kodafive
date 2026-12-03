@@ -119,10 +119,39 @@ async function abrir(ctx, nome) {
   return ctx.atualizar(await mod.painel(ctx));
 }
 
+// Ajuda pública: o primeiro comando que quem acabou de adicionar o bot (ou o avaliador de uma lista) procura
+function ajuda() {
+  return kit.msg(kit.painel('qg', [
+    kit.texto([
+      `# ${T.e('qg')} ${T.MARCA.nome}`,
+      'Sistema de gestão para facções e organizações de RP (FiveM), todo dentro do Discord.',
+      '-# Management system for FiveM roleplay factions. The bot interface is in Brazilian Portuguese.',
+    ].join('\n')),
+    kit.sep(),
+    kit.texto([
+      '### Comandos / Commands',
+      '`/kodafive` Central de Comando (administração) • *admin control center*',
+      '`/perfil` Patente, XP, horas e farm de um membro • *member card*',
+      '`/rede` Seu registro na Rede KodaFive • *your network record*',
+      '`/buscar` Busca de mensagens (liderança) • *message search*',
+      '`/ajuda` Esta tela • *this screen*',
+    ].join('\n')),
+    kit.sep(),
+    kit.texto('### Como começar\nUm administrador usa `/kodafive` e segue os passos de implantação.\n-# An administrator runs `/kodafive` and follows the setup steps.'),
+    kit.linha(kit.botao({ url: T.MARCA.site, rotulo: 'Suporte / Support', emoji: { name: '💬' } })),
+    kit.rodape(`v${env.version}`),
+  ]), { efemero: true });
+}
+
 module.exports = {
   nome: 'qg',
   home, abrir, saudeSelo,
   comandos: [{
+    perm: 'publico',
+    dados: new SlashCommandBuilder().setName('ajuda').setDescription('Ajuda e comandos do KodaFive. / Help and commands.')
+      .setContexts(InteractionContextType.Guild),
+    run: async (ctx) => ctx.responder(ajuda()),
+  }, {
     perm: 'admin',
     dados: new SlashCommandBuilder().setName('kodafive').setDescription('Abre a Central de Comando da facção.')
       .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).setContexts(InteractionContextType.Guild),

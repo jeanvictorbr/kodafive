@@ -35,4 +35,13 @@ function noServidor(guild, precisa) {
   return { ok: nomes(precisa.filter(b => p.has(b))), falta: nomes(precisa.filter(b => !p.has(b))) };
 }
 
-module.exports = { faltaNoCanal, noServidor, noCanal, nomes, P };
+// Permissões pedidas no convite: só o que os módulos usam (nunca Administrador; listas de bots reprovam)
+const CONVITE = [
+  P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads,
+  P.EmbedLinks, P.AttachFiles, P.ReadMessageHistory, P.AddReactions, P.UseExternalEmojis, P.MentionEveryone,
+  P.ManageRoles, P.ManageNicknames, P.ChangeNickname, P.KickMembers, P.BanMembers,
+].reduce((soma, b) => soma | b, 0n);
+
+const linkConvite = (appId) => `https://discord.com/oauth2/authorize?client_id=${appId}&permissions=${CONVITE}&integration_type=0&scope=bot+applications.commands`;
+
+module.exports = { faltaNoCanal, noServidor, noCanal, nomes, linkConvite, CONVITE, P };

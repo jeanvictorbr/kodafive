@@ -111,9 +111,16 @@ const escolherFuncao = (id, titulo) => kit.msg(kit.painel('plantao', [
   kit.linha(kit.menu({ id, placeholder: 'Sua função', opcoes: FUNCOES.map(f => ({ rotulo: f, valor: f })) })),
 ]), { efemero: true });
 
+// Publica a escala de plantão num canal e guarda onde está (botão "Publicar" e Arquiteto)
+async function publicarEm(guild, canalId) {
+  const m = await dc.enviar(guild.client, canalId, await painelPublico(guild.id, await cfgRepo.obter(guild.id)));
+  if (m) await cfgRepo.salvar(guild.id, { plantao_msg_canal_id: m.channelId, plantao_msg_id: m.id, canal_plantao_id: m.channelId });
+  return m;
+}
+
 module.exports = {
   nome: 'plantao',
-  painel, painelPublico, BLOCOS,
+  painel, painelPublico, BLOCOS, publicarEm,
   aoConfigurar: (ctx) => atualizarPainel(ctx.client, ctx.gid),
   legado: [
     [/^btn_plantao_iniciar$/, 'plantao:assumir'],
@@ -238,11 +245,9 @@ module.exports = {
     },
     publicar_ok: {
       run: async (ctx) => {
-        const cfg = await ctx.cfg();
         const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
-        const m = await dc.enviar(ctx.client, ctx.valores[0], await painelPublico(ctx.gid, cfg));
+        const m = await publicarEm(ctx.guild, ctx.valores[0]);
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira as permissões do bot.');
-        await cfgRepo.salvar(ctx.gid, { plantao_msg_canal_id: m.channelId, plantao_msg_id: m.id, canal_plantao_id: m.channelId });
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Escala publicada em <#${m.channelId}>.`);
       },

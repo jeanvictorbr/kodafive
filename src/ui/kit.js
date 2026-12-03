@@ -141,7 +141,7 @@ const campoEscolha = ({ id, rotulo, descricao, opcoes, obrigatorio = true }) =>
 // vários itens marcáveis (Discord, fev/2026): sem obrigatoriedade por padrão
 const campoMarcar = ({ id, rotulo, descricao, opcoes, obrigatorio = false, max }) =>
   rotulado(rotulo, { type: 22, custom_id: id, required: obrigatorio, min_values: obrigatorio ? 1 : 0, max_values: Math.min(max || opcoes.length, 10),
-    options: opcoes.slice(0, 10).map(o => ({ value: String(o.valor), label: String(o.rotulo).slice(0, 100), ...(o.descricao ? { description: o.descricao } : {}) })) }, descricao);
+    options: opcoes.slice(0, 10).map(o => ({ value: String(o.valor), label: String(o.rotulo).slice(0, 100), ...(o.descricao ? { description: String(o.descricao).slice(0, 100) } : {}), ...(o.padrao ? { default: true } : {}) })) }, descricao);
 
 module.exports = {
   FLAG_V2, FLAG_EFEMERO, texto, sep, thumb, galeria, secao, linha, botao, menu, menuUsuario, menuCargo, menuCanal,

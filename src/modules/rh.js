@@ -173,9 +173,20 @@ const modalReprovar = (id) => kit.modal({ id: `rh:reprovar_ok:${id}`, titulo: 'R
   kit.campoTexto({ id: 'motivo', rotulo: 'Motivo (vai para o candidato)', longo: true, obrigatorio: false, max: 500 }),
 ] });
 
+// Publica o painel de alistamento num canal (botão "Publicar" e Arquiteto). Devolve a mensagem ou null.
+async function publicarEm(guild, canalId) {
+  const cfg = await cfgRepo.obter(guild.id);
+  const naRede = !!(await rede.participa(guild.id));
+  const pub = await painelPublico(guild, cfg, naRede);
+  let m = await dc.enviar(guild.client, canalId, pub);
+  // sem permissão de anexar arquivos: publica a versão sem imagem gerada em vez de falhar
+  if (!m && pub.files) m = await dc.enviar(guild.client, canalId, await painelPublico(guild, cfg, naRede, { semImagem: true }));
+  return m;
+}
+
 module.exports = {
   nome: 'rh',
-  painel, painelPublico, fichaCard,
+  painel, painelPublico, fichaCard, publicarEm,
   // clique direito no membro: a ficha mais recente dele (aprovada, reprovada ou pendente)
   comandos: [{
     perm: 'rh',
@@ -288,14 +299,9 @@ module.exports = {
     },
     publicar_ok: {
       run: async (ctx) => {
-        const cfg = await ctx.cfg();
         await ctx.adiar();
         const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
-        const naRede = !!(await rede.participa(ctx.gid));
-        const pub = await painelPublico(ctx.guild, cfg, naRede);
-        let m = await dc.enviar(ctx.client, ctx.valores[0], pub);
-        // sem permissão de anexar arquivos: publica a versão sem imagem gerada em vez de falhar
-        if (!m && pub.files) m = await dc.enviar(ctx.client, ctx.valores[0], await painelPublico(ctx.guild, cfg, naRede, { semImagem: true }));
+        const m = await publicarEm(ctx.guild, ctx.valores[0]);
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira se o bot tem as permissões **Ver canal**, **Enviar mensagens** e **Anexar arquivos** nele.');
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Painel publicado em <#${ctx.valores[0]}>.`);

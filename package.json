@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node tests/smoke.js",
+    "test": "node tests/smoke.js && node tests/arquiteto.js",
     "check": "node tests/smoke.js"
   },
   "repository": {

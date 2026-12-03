@@ -168,9 +168,16 @@ async function encerrar(gid, uid, { auto = false } = {}) {
     RETURNING *`, [gid, uid, auto]);
 }
 
+// Publica o Bate-Ponto ao vivo num canal e guarda onde está (botão "Publicar" e Arquiteto)
+async function publicarEm(guild, canalId) {
+  const m = await dc.enviar(guild.client, canalId, await painelPublico(guild, await cfgRepo.obter(guild.id)));
+  if (m) await cfgRepo.salvar(guild.id, { ponto_msg_canal_id: m.channelId, ponto_msg_id: m.id });
+  return m;
+}
+
 module.exports = {
   nome: 'ponto',
-  painel, painelPublico, ranking, emServico,
+  painel, painelPublico, ranking, emServico, publicarEm,
   legado: [
     [/^btn_ponto_entrar$/, 'ponto:entrar'],
     [/^btn_ponto_sair$/, 'ponto:sair'],
@@ -256,11 +263,9 @@ module.exports = {
     },
     publicar_ok: {
       run: async (ctx) => {
-        const cfg = await ctx.cfg();
         await ctx.adiar('update'); // a imagem ao vivo pode levar alguns segundos
-        const m = await dc.enviar(ctx.client, ctx.valores[0], await painelPublico(ctx.guild, cfg));
+        const m = await publicarEm(ctx.guild, ctx.valores[0]);
         if (!m) return ctx.erro('Não consegui publicar nesse canal. O KodaFive precisa de **Ver canal**, **Enviar mensagens** e **Anexar arquivos** nele.');
-        await cfgRepo.salvar(ctx.gid, { ponto_msg_canal_id: m.channelId, ponto_msg_id: m.id });
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Bate-ponto publicado em <#${m.channelId}>.`);
       },

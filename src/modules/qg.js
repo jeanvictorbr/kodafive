@@ -9,7 +9,8 @@ const { topoVivo } = require('../ui/topo');
 
 // Ordem e descrição dos módulos no menu da Central
 const MENU = [
-  ['rh', 'Fichas, aprovação e ranking de recrutadores'],
+  ['arquiteto', 'Monta canais, cargos e permissões com prévia'],
+  ['rh','Fichas, aprovação e ranking de recrutadores'],
   ['ponto', 'Entrada, saída e horas trabalhadas'],
   ['farm', 'Metas, entregas com print e vitrine'],
   ['plantao', 'Escala de cobertura da liderança'],

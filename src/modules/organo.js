@@ -68,9 +68,16 @@ async function painel(ctx) {
   ]), { efemero: true }), ...t.anexo };
 }
 
+// Publica o organograma num canal e guarda onde está (botão "Publicar" e Arquiteto)
+async function publicarEm(guild, canalId) {
+  const m = await dc.enviar(guild.client, canalId, await publico(guild, await cfgRepo.obter(guild.id)));
+  if (m) await cfgRepo.salvar(guild.id, { organograma_canal_id: m.channelId, organograma_msg_id: m.id });
+  return m;
+}
+
 module.exports = {
   nome: 'organo',
-  painel,
+  painel, publicarEm,
   rotas: {
     cargos: {
       vip: true,
@@ -92,11 +99,9 @@ module.exports = {
       vip: true,
       run: async (ctx) => {
         await ctx.adiar('update');
-        const cfg = await ctx.cfg();
         const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
-        const m = await dc.enviar(ctx.client, ctx.valores[0], await publico(ctx.guild, cfg));
+        const m = await publicarEm(ctx.guild, ctx.valores[0]);
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira as permissões do bot.');
-        await cfgRepo.salvar(ctx.gid, { organograma_canal_id: m.channelId, organograma_msg_id: m.id });
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Organograma publicado em <#${m.channelId}>.`);
       },

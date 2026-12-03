@@ -63,9 +63,16 @@ async function painel(ctx) {
   ]), { efemero: true }), ...t.anexo };
 }
 
+// Publica a vitrine de diplomacia num canal e guarda onde está (botão "Publicar" e Arquiteto)
+async function publicarEm(guild, canalId) {
+  const m = await dc.enviar(guild.client, canalId, await publico(guild.id, await cfgRepo.obter(guild.id)));
+  if (m) await cfgRepo.salvar(guild.id, { canal_vitrine_id: m.channelId, msg_vitrine_id: m.id });
+  return m;
+}
+
 module.exports = {
   nome: 'aliancas',
-  painel,
+  painel, publicarEm,
   rotas: {
     nova: {
       vip: true, abreModal: true,
@@ -113,11 +120,9 @@ module.exports = {
     publicar_ok: {
       vip: true,
       run: async (ctx) => {
-        const cfg = await ctx.cfg();
         const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
-        const m = await dc.enviar(ctx.client, ctx.valores[0], await publico(ctx.gid, cfg));
+        const m = await publicarEm(ctx.guild, ctx.valores[0]);
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira as permissões do bot.');
-        await cfgRepo.salvar(ctx.gid, { canal_vitrine_id: m.channelId, msg_vitrine_id: m.id });
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Diplomacia publicada em <#${m.channelId}>.`);
       },

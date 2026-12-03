@@ -70,9 +70,14 @@ const publico = (c, cfg) => kit.msg(kit.painel('sugestoes', [
   kit.rodape(cfg.nome_faccao),
 ]));
 
+// Publica a caixa de sugestões num canal (botão "Publicar" e Arquiteto)
+async function publicarEm(guild, canalId) {
+  return dc.enviar(guild.client, canalId, publico(await conf(guild.id), await cfgRepo.obter(guild.id)));
+}
+
 module.exports = {
   nome: 'sugestoes',
-  painel,
+  painel, publicarEm,
   legado: [
     [/^btn_enviar_sugestao$/, 'sugestoes:abrir'],
     [/^btn_sug_aprovar_(\d+)$/, (m) => `sugestoes:decidir:aprovada:${m[1]}`],
@@ -155,7 +160,7 @@ module.exports = {
       vip: true,
       run: async (ctx) => {
         const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
-        const m = await dc.enviar(ctx.client, ctx.valores[0], publico(await conf(ctx.gid), await ctx.cfg()));
+        const m = await publicarEm(ctx.guild, ctx.valores[0]);
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira as permissões do bot.');
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Caixa de sugestões publicada em <#${m.channelId}>.`);

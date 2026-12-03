@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>KodaFive: prévia do Arquiteto</title>
+<style>
+@font-face{font-family:'KF Display';src:url(../assets/fonts/BarlowCondensed_800ExtraBold.ttf)}
+@font-face{font-family:'KF Cond';src:url(../assets/fonts/BarlowCondensed_700Bold.ttf)}
+@font-face{font-family:'KF Semi';src:url(../assets/fonts/BarlowCondensed_600SemiBold.ttf)}
+@font-face{font-family:'KF Texto';src:url(../assets/fonts/Barlow_500Medium.ttf)}
+@font-face{font-family:'KF Bold';src:url(../assets/fonts/Barlow_700Bold.ttf)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent}
+body{font-family:'Segoe UI','gg sans',sans-serif;color:#dbdee1}
+.folha{display:none;width:1640px;padding:40px;background:#1e1f22}
+.folha.on{display:block}
+.titulo{font-family:'KF Display';font-size:46px;color:#fff;letter-spacing:.5px;margin-bottom:6px}
+.titulo span{color:#a78bfa}
+.sub{font-size:17px;color:#949ba4;margin-bottom:26px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+.rot{font-family:'KF Cond';font-size:22px;letter-spacing:3px;margin-bottom:10px}
+.rot.a{color:#80848e}.rot.d{color:#4ade80}
+.canal{background:#313338;border-radius:10px;padding:18px 18px 22px}
+/* mensagem do Discord */
+.msg{display:flex;gap:14px}
+.bav{width:42px;height:42px;border-radius:50%;flex:none;background:#8b5cf6 url(../assets/logo/kodafive-icone.png) center/cover}
+.corpo{flex:1;min-width:0}
+.nome{font-size:16px;font-weight:600;color:#fff;margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.app{background:#5865f2;color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:3px}
+.hora{color:#949ba4;font-size:12px;font-weight:400}
+.cx{background:#2b2d31;border:1px solid #3a3c42;border-left:4px solid var(--a);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;max-width:640px}
+.cx img.ban{width:100%;border-radius:6px;display:block}
+.cx .gen{width:100%;border-radius:6px;overflow:hidden}
+h1{font-size:24px;color:#fff;font-weight:700;line-height:1.2}
+h2{font-size:20px;color:#fff;font-weight:700}
+h3{font-size:16px;color:#fff;font-weight:700}
+p{font-size:15px;line-height:1.38}
+.mut{font-size:12.5px;color:#949ba4}
+.sep{height:1px;background:#3f4147;margin:2px 0}
+.lin{display:flex;gap:8px;flex-wrap:wrap}
+.bt{height:32px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:500;color:#fff;display:inline-flex;align-items:center;gap:6px;background:#4e5058;white-space:nowrap}
+.bt.p{background:#5865f2}.bt.s{background:#248046}.bt.r{background:#da373c}
+.bt.ic{padding:0 9px}
+.bt .ei{width:18px;height:18px}
+.ei{width:20px;height:20px;vertical-align:-4px;display:inline-block}
+.men{color:#c9cdfb;background:rgba(88,101,242,.3);border-radius:3px;padding:0 2px;font-weight:500}
+.cargo{color:#86efac;background:rgba(34,197,94,.15);border-radius:3px;padding:0 2px;font-weight:500}
+.sel{height:40px;background:#1e1f22;border:1px solid #1e1f22;border-radius:8px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#949ba4;font-size:14.5px}
+.blk{letter-spacing:-1px}
+/* abas */
+.abas{display:flex;gap:6px}
+.abas .bt{height:30px;font-size:13.5px}
+/* emojis do app: barra em degradê (cada pedaço é um emoji quadrado) */
+.barra{display:inline-flex;gap:2px;vertical-align:middle}
+.barra i{width:20px;height:20px;border-radius:5px;background:#3a3c42;display:block}
+.barra i.c{background:linear-gradient(135deg,var(--b1),var(--b2));box-shadow:0 0 6px var(--b2)}
+.barra i.c:first-child{border-radius:10px 5px 5px 10px}
+.barra i:last-child{border-radius:5px 10px 10px 5px}
+.pct{font-family:'KF Cond';font-size:20px;color:#fff;margin-left:8px;vertical-align:middle}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;letter-spacing:.6px}
+.dot{width:20px;height:20px;border-radius:6px;display:inline-grid;place-items:center}
+.dot::after{content:'';width:8px;height:8px;border-radius:50%;background:#fff}
+.dot.g{background:linear-gradient(135deg,#22c55e,#10b981);box-shadow:0 0 8px #22c55e}
+.dot.y{background:linear-gradient(135deg,#facc15,#f59e0b)}
+.dot.r{background:linear-gradient(135deg,#f87171,#dc2626)}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.num b{display:block;font-size:26px;color:#fff;font-weight:800;line-height:1.1}
+.num span{font-size:12px;color:#949ba4;text-transform:uppercase;letter-spacing:.8px}
+.up{color:#4ade80;font-weight:700}
+.nota{margin-top:24px;background:#2b2d31;border-radius:10px;padding:16px 20px;font-size:15px;color:#b5bac1;line-height:1.5}
+.nota b{color:#fff}
+/* ===== imagens geradas (o que o @napi-rs/canvas desenha) ===== */
+.img{position:relative;width:100%;aspect-ratio:var(--ar,1500/620);font-family:'KF Texto';color:#fff;overflow:hidden;
+  background:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--c) 38%,transparent),transparent 60%),
+  radial-gradient(80% 70% at 0% 100%,color-mix(in srgb,var(--c) 18%,transparent),transparent 60%),linear-gradient(160deg,#17121f,#0c0a12)}
+.img::before{content:'';position:absolute;inset:0;opacity:.13;
+  background-image:linear-gradient(rgba(255,255,255,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.35) 1px,transparent 1px);background-size:28px 28px;
+  mask-image:linear-gradient(180deg,#000,transparent 85%)}
+.img .in{position:absolute;inset:0;padding:22px 26px}
+.kick{font-family:'KF Semi';font-size:13px;letter-spacing:3px;color:var(--c)}
+.big{font-family:'KF Display';font-size:40px;line-height:.95;letter-spacing:.3px}
+.vid{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.1);border-radius:12px;backdrop-filter:blur(4px)}
+.av{border-radius:50%;display:grid;place-items:center;font-family:'KF Cond';color:#fff;flex:none;position:relative}
+.live{position:absolute;right:-2px;bottom:-2px;width:14px;height:14px;border-radius:50%;background:#22c55e;border:3px solid #120f18;box-shadow:0 0 8px #22c55e}
+.marca{position:absolute;right:22px;bottom:14px;font-family:'KF Cond';font-size:12px;letter-spacing:2px;color:rgba(255,255,255,.45)}
+.marca b{color:var(--c)}
+</style></head><body>
+<style>
+.folha{display:block;width:1640px}
+.grid3{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+.passo{font-family:'KF Cond';font-size:22px;letter-spacing:3px;color:#a78bfa;margin-bottom:10px}
+.modal{background:#313338;border-radius:12px;padding:20px 22px;max-width:640px;margin:0 auto}
+.modal h2{margin-bottom:14px}
+.lab{font-size:13px;font-weight:700;color:#dbdee1;margin:12px 0 6px;text-transform:uppercase;letter-spacing:.4px}
+.lab small{font-weight:400;color:#949ba4;text-transform:none;letter-spacing:0}
+.op{display:flex;align-items:center;gap:10px;background:#2b2d31;border-radius:8px;padding:9px 12px;margin-bottom:6px;font-size:14.5px}
+.rd{width:18px;height:18px;border-radius:50%;border:2px solid #80848e;flex:none}
+.rd.on{border:5px solid #5865f2;background:#fff}
+.ck{width:18px;height:18px;border-radius:5px;border:2px solid #80848e;flex:none}
+.ck.on{background:#5865f2;border-color:#5865f2;position:relative}
+.ck.on::after{content:'✓';color:#fff;font-size:13px;position:absolute;left:2px;top:-2px;font-weight:700}
+.cks{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+.ta{background:#1e1f22;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.5;color:#dbdee1;white-space:pre}
+.mf{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+.cam{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cam div{background:#232428;border:1px solid #3a3c42;border-radius:10px;padding:12px}
+.cam b{display:block;color:#fff;font-size:15px;margin:4px 0 3px}
+.cam span{font-size:12.5px;color:#949ba4;line-height:1.35;display:block}
+.cam i{font-style:normal;font-size:22px}
+/* imagem da prévia (o que o canvas desenha) */
+.side{width:46%;flex:none;display:flex;flex-direction:column;gap:2px;font-family:'KF Texto';font-size:14px}
+.side .cat{font-family:'KF Semi';font-size:12.5px;letter-spacing:1.6px;color:rgba(255,255,255,.55);margin:9px 0 3px}
+.side .ch{display:flex;align-items:center;gap:7px;padding:3px 8px;border-radius:5px}
+.side .ch::before{content:'#';color:rgba(255,255,255,.4);font-weight:700}
+.side .ch.v::before{content:'🔊';font-size:11px}
+.n{background:rgba(34,197,94,.16);color:#86efac}.n::after{content:'NOVO';margin-left:auto;font-family:'KF Semi';font-size:10px;letter-spacing:1px;color:#4ade80}
+.a{background:rgba(250,204,21,.13);color:#fde68a}.a::after{content:'RENOMEIA';margin-left:auto;font-family:'KF Semi';font-size:10px;letter-spacing:1px;color:#facc15}
+.k{color:rgba(255,255,255,.62)}
+.x{color:#fca5a5;text-decoration:line-through;opacity:.75}
+.cargos{display:flex;flex-direction:column;gap:5px}
+.cg{display:flex;align-items:center;gap:8px;font-family:'KF Cond';font-size:16px;letter-spacing:.4px}
+.cg i{width:12px;height:12px;border-radius:50%;display:block}
+.leg{display:flex;gap:14px;font-family:'KF Semi';font-size:11.5px;letter-spacing:1px;color:rgba(255,255,255,.6)}
+.leg b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.prog{height:14px;border-radius:7px;background:rgba(255,255,255,.08);overflow:hidden}
+.prog i{display:block;height:100%;width:62%;background:linear-gradient(90deg,#8b5cf6,#22d3ee);box-shadow:0 0 12px #8b5cf6}
+.etp{display:flex;flex-direction:column;gap:6px;font-size:14px}
+</style>
+
+<section class="folha on">
+  <div class="titulo">Arquiteto <span>• prévia das telas</span></div>
+  <div class="sub">Do servidor vazio à facção pronta e configurada, sem IA, em 6 telas. Nada é mexido antes da tela 4 (Construir).</div>
+
+  <div class="grid3">
+  <!-- 1 INÍCIO -->
+  <div><div class="passo">1 • INÍCIO</div><div class="canal"><div class="msg"><div class="bav"></div><div class="corpo">
+    <div class="nome">KodaFive <span class="app">APP</span> <span class="hora">Só você pode ver isso</span></div>
+    <div class="cx" style="--a:#8B5CF6">
+      <div class="gen"><div class="img" style="--c:#8B5CF6;--ar:1500/520"><div class="in">
+        <div class="kick">KODAFIVE • ARQUITETO</div>
+        <div class="big" style="font-size:52px;margin-top:6px">MONTE SUA FACÇÃO<br>EM 1 MINUTO</div>
+        <div style="font-family:'KF Semi';font-size:16px;color:rgba(255,255,255,.65);margin-top:8px">CANAIS • CARGOS • PERMISSÕES • BOT JÁ CONFIGURADO</div>
+        <div class="marca"><b>KODA</b> FIVE</div></div></div></div>
+      <p>Escolha como quer começar. Você vê tudo numa prévia antes de qualquer mudança, e pode desfazer depois.</p>
+      <div class="cam">
+        <div><i>⚡</i><b>Modelo pronto</b><span>Escolha o tipo da facção e pronto.</span></div>
+        <div><i>🎛️</i><b>Personalizar</b><span>4 perguntas rápidas: tipo, tamanho, módulos e estilo.</span></div>
+        <div><i>✍️</i><b>Descrever</b><span>Escreva do seu jeito. O bot entende e você confirma.</span></div>
+      </div>
+      <div class="lin"><span class="bt p">⚡ Modelo pronto</span><span class="bt">🎛️ Personalizar</span><span class="bt">✍️ Descrever</span></div>
+      <div class="sep"></div>
+      <p class="mut">🟢 Gerenciar canais • 🟢 Gerenciar cargos • 🟢 Cargo do bot no topo — tudo certo para construir</p>
+    </div></div></div></div></div>
+
+  <!-- 2 PERGUNTAS (modal) -->
+  <div><div class="passo">2 • PERSONALIZAR (formulário do Discord)</div><div class="modal">
+    <h2>Monte sua facção</h2>
+    <div class="lab">Tipo da facção</div>
+    <div class="cks">
+      <div class="op"><span class="rd on"></span>Facção do crime</div><div class="op"><span class="rd"></span>Máfia</div>
+      <div class="op"><span class="rd"></span>Gangue / Pista</div><div class="op"><span class="rd"></span>MC / Motoclube</div>
+      <div class="op"><span class="rd"></span>Polícia</div><div class="op"><span class="rd"></span>Hospital / Mecânica / Empresa</div>
+    </div>
+    <div class="lab">Tamanho</div>
+    <div class="cks"><div class="op"><span class="rd"></span>Até 20 membros</div><div class="op"><span class="rd on"></span>20 a 60</div><div class="op"><span class="rd"></span>60 a 150</div><div class="op"><span class="rd"></span>Mais de 150</div></div>
+    <div class="lab">Módulos <small>— marque o que a facção vai usar</small></div>
+    <div class="cks">
+      <div class="op"><span class="ck on"></span>Recrutamento</div><div class="op"><span class="ck on"></span>Bate-ponto</div>
+      <div class="op"><span class="ck on"></span>Farm e baú</div><div class="op"><span class="ck on"></span>Tribunal</div>
+      <div class="op"><span class="ck"></span>Plantão</div><div class="op"><span class="ck on"></span>Organograma</div>
+    </div>
+    <div class="lab">Hierarquia <small>— um cargo por linha, do topo para baixo (já vem preenchido)</small></div>
+    <div class="ta">Patrão
+Gerente
+Frente
+Soldado
+Vapor</div>
+    <div class="mf"><span class="bt">Cancelar</span><span class="bt p">Continuar</span></div>
+  </div></div>
+
+  <!-- 3 MODO -->
+  <div><div class="passo">3 • O QUE FAZER COM O QUE JÁ EXISTE</div><div class="canal"><div class="msg"><div class="bav"></div><div class="corpo">
+    <div class="nome">KodaFive <span class="app">APP</span></div>
+    <div class="cx" style="--a:#8B5CF6">
+      <h2>🏗️ Seu servidor já tem 23 canais e 9 cargos</h2>
+      <p>Reconheci <b>6 canais</b> e <b>4 cargos</b> que combinam com a facção. Escolha o modo da obra:</p>
+      <div class="op" style="background:#232428"><span class="rd"></span><div><b style="color:#fff">➕ Somar</b><br><span class="mut">Mantém tudo como está e só cria o que falta.</span></div></div>
+      <div class="op" style="background:#232428;outline:2px solid #5865f2"><span class="rd on"></span><div><b style="color:#fff">🔧 Reorganizar</b> <span class="chip" style="color:#a78bfa">RECOMENDADO</span><br><span class="mut">Renomeia, ordena e acerta as permissões do que reconheci, e cria o que falta. Não apaga nada.</span></div></div>
+      <div class="op" style="background:#232428"><span class="rd"></span><div><b style="color:#fff">🧱 Começar do zero</b><br><span class="mut">Cria tudo novo e guarda o antigo escondido em 🗄️ ARQUIVO. Dá para apagar o arquivo depois de 24 h.</span></div></div>
+      <div class="sep"></div>
+      <div class="sel">Estilo dos nomes: 💰・baú-da-facção ▾</div>
+      <div class="lin"><span class="bt p">Ver prévia</span><span class="bt"><img class="ei" src="../assets/emoji/voltar.png"> Voltar</span></div>
+    </div></div></div></div></div>
+
+  <!-- 4 PRÉVIA -->
+  <div><div class="passo">4 • PRÉVIA (imagem gerada pelo bot)</div><div class="canal"><div class="msg"><div class="bav"></div><div class="corpo">
+    <div class="nome">KodaFive <span class="app">APP</span></div>
+    <div class="cx" style="--a:#8B5CF6">
+      <div class="gen"><div class="img" style="--c:#8B5CF6;--ar:1500/1310"><div class="in" style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end">
+          <div><div class="kick">PRÉVIA • MODO REORGANIZAR</div><div class="big" style="font-size:38px">FAMÍLIA NORTE</div></div>
+          <div class="leg"><span><b style="background:#22c55e"></b>NOVO</span><span><b style="background:#facc15"></b>MUDA</span><span><b style="background:#6b7280"></b>MANTÉM</span></div>
+        </div>
+        <div style="display:flex;gap:14px">
+          <div class="side vid" style="padding:8px 10px">
+            <div class="cat">📢 INÍCIO</div>
+            <div class="ch a">📜・regras</div><div class="ch n">👋・comece-aqui</div>
+            <div class="cat">📝 RECRUTAMENTO</div>
+            <div class="ch n">📝・faça-sua-ficha</div><div class="ch n">🔎・fichas-em-análise</div>
+            <div class="cat">🔫 FAMÍLIA NORTE</div>
+            <div class="ch k">💬・geral</div><div class="ch n">⏱️・bate-ponto</div><div class="ch a">💰・baú-da-facção</div><div class="ch n">📦・metas-de-farm</div><div class="ch k v">Rádio 1</div>
+            <div class="cat">👑 LIDERANÇA</div>
+            <div class="ch n">⚖️・tribunal</div><div class="ch n">🧾・registros</div>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:12px">
+            <div class="vid" style="padding:12px 14px"><div class="kick" style="font-size:11px;margin-bottom:8px">CARGOS</div>
+              <div class="cargos">
+                <div class="cg"><i style="background:#facc15"></i>PATRÃO <span style="margin-left:auto;font-size:11px;color:#4ade80">NOVO</span></div>
+                <div class="cg"><i style="background:#f97316"></i>GERENTE <span style="margin-left:auto;font-size:11px;color:#facc15">ERA "GERENCIA"</span></div>
+                <div class="cg"><i style="background:#ef4444"></i>FRENTE <span style="margin-left:auto;font-size:11px;color:#4ade80">NOVO</span></div>
+                <div class="cg"><i style="background:#8b5cf6"></i>SOLDADO <span style="margin-left:auto;font-size:11px;color:rgba(255,255,255,.5)">MANTÉM</span></div>
+                <div class="cg"><i style="background:#3b82f6"></i>VAPOR <span style="margin-left:auto;font-size:11px;color:#4ade80">NOVO</span></div>
+                <div class="cg"><i style="background:#94a3b8"></i>RECRUTA <span style="margin-left:auto;font-size:11px;color:#4ade80">NOVO</span></div>
+                <div class="cg"><i style="background:#64748b"></i>SUSPENSO <span style="margin-left:auto;font-size:11px;color:#4ade80">NOVO</span></div>
+              </div></div>
+            <div class="vid" style="padding:12px 14px"><div class="kick" style="font-size:11px;margin-bottom:6px">O BOT JÁ SAI CONFIGURADO</div>
+              <div style="font-size:13.5px;line-height:1.6">✔ Fichas em #faça-sua-ficha<br>✔ Ponto ao vivo em #bate-ponto<br>✔ Farm em #metas-de-farm<br>✔ Tribunal com @Gerente<br>✔ Checklist da Central 8/8</div></div>
+          </div>
+        </div>
+        <div class="marca"><b>KODA</b> FIVE</div>
+      </div></div></div>
+      <p><b>Cria</b> 9 canais e 5 cargos • <b>Renomeia</b> 3 • <b>Não apaga nada</b></p>
+      <div class="lin"><span class="bt s">🏗️ Construir</span><span class="bt">👁️ Quem vê o quê</span><span class="bt">🎨 Trocar estilo</span><span class="bt"><img class="ei" src="../assets/emoji/voltar.png"> Voltar</span></div>
+    </div></div></div></div></div>
+
+  <!-- 5 CONSTRUÇÃO -->
+  <div><div class="passo">5 • CONSTRUINDO AO VIVO</div><div class="canal"><div class="msg"><div class="bav"></div><div class="corpo">
+    <div class="nome">KodaFive <span class="app">APP</span></div>
+    <div class="cx" style="--a:#22D3EE">
+      <h2>🏗️ Construindo a Família Norte…</h2>
+      <div class="prog"><i></i></div>
+      <p class="mut">17 de 27 passos • faltam uns 20 segundos</p>
+      <div class="etp">
+        <span>✅ Cargos criados e ordenados</span>
+        <span>✅ Categorias e canais criados</span>
+        <span>🔄 Ajustando quem vê cada canal…</span>
+        <span style="color:#949ba4">▫️ Ligando os módulos do bot</span>
+        <span style="color:#949ba4">▫️ Publicando os painéis</span>
+      </div>
+      <div class="lin"><span class="bt">⏸️ Pausar</span><span class="bt r">Cancelar e desfazer</span></div>
+      <p class="mut">Se o bot reiniciar no meio, a obra continua sozinha de onde parou.</p>
+    </div></div></div></div></div>
+
+  <!-- 6 PRONTO -->
+  <div><div class="passo">6 • PRONTO</div><div class="canal"><div class="msg"><div class="bav"></div><div class="corpo">
+    <div class="nome">KodaFive <span class="app">APP</span></div>
+    <div class="cx" style="--a:#10B981">
+      <h2>✅ Servidor pronto em 41 segundos</h2>
+      <p>Criei <b>9 canais</b> e <b>5 cargos</b>, renomeei <b>3</b> e acertei as permissões de <b>14</b> canais.</p>
+      <div class="sep"></div>
+      <h3>Já está funcionando</h3>
+      <p>📝 Painel de fichas em <span class="men">#faça-sua-ficha</span><br>⏱️ Bate-ponto ao vivo em <span class="men">#bate-ponto</span><br>📦 Metas de farm em <span class="men">#metas-de-farm</span><br>⚖️ Tribunal ligado ao cargo <span class="cargo">@Gerente</span></p>
+      <div class="sep"></div>
+      <p class="mut">⚠️ 1 aviso: o cargo <b>@Dono</b> está acima do bot, então não mexi nele.</p>
+      <div class="lin"><span class="bt p"><img class="ei" src="../assets/emoji/qg.png"> Abrir Central</span><span class="bt">🔧 Ajustar algo</span><span class="bt r">↩️ Desfazer tudo</span></div>
+      <p class="mut">Desfazer fica disponível por 7 dias. Ele apaga só o que o Arquiteto criou e devolve nomes e permissões.</p>
+    </div></div></div></div></div>
+  </div>
+</section>
+</body></html>

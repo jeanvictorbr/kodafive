@@ -10,70 +10,7 @@ const db = require('../src/core/db');
 let falhas = 0, passos = 0;
 const erros = [];
 
-// ---------------- validação dos limites do Discord ----------------
-function validarPayload(p, onde) {
-  const prob = [];
-  if (!p || typeof p !== 'object') return [`${onde}: payload vazio`];
-  const v2 = (p.flags ?? 0) & (1 << 15);
-  let total = 0, chars = 0;
-  const ids = new Set();
-  const visitar = (c, pai) => {
-    total++;
-    if (c.type === 10) { chars += c.content.length; if (!c.content.trim()) prob.push('texto vazio'); }
-    if (c.type === 17 && !c.components?.length) prob.push('container vazio');
-    if (c.type === 9) {
-      if (!c.components?.length || c.components.length > 3) prob.push('seção com 0 ou >3 textos');
-      if (!c.accessory) prob.push('seção sem acessório');
-      else visitar(c.accessory, c);
-    }
-    if (c.type === 12 && (!c.items?.length || c.items.length > 10)) prob.push('galeria com 0 ou >10 itens');
-    if (c.type === 1) {
-      const n = c.components?.length || 0;
-      const sel = c.components?.some(x => x.type !== 2);
-      if (!n || n > 5 || (sel && n !== 1)) prob.push(`linha de ação inválida (${n})`);
-      if (pai && pai.type !== 17 && pai !== 'raiz') prob.push('linha fora de lugar');
-    }
-    if ([2, 3, 5, 6, 8].includes(c.type)) {
-      if (c.custom_id) {
-        if (c.custom_id.length > 100) prob.push(`custom_id longo: ${c.custom_id}`);
-        if (ids.has(c.custom_id)) prob.push(`custom_id repetido: ${c.custom_id}`);
-        ids.add(c.custom_id);
-      }
-      if (c.type === 2 && !c.label && !c.emoji) prob.push('botão sem texto nem emoji');
-      if (c.type === 2 && c.label && c.label.length > 80) prob.push('rótulo de botão longo');
-      if (c.type === 3) {
-        if (!c.options?.length || c.options.length > 25) prob.push('menu com 0 ou >25 opções');
-        if ((c.max_values || 1) > c.options.length) prob.push('max_values > opções');
-        const vals = new Set(c.options.map(o => o.value));
-        if (vals.size !== c.options.length) prob.push(`opções com valor repetido em ${c.custom_id}`);
-        c.options.forEach(o => { if (!o.label || o.label.length > 100) prob.push('opção com rótulo inválido'); });
-      }
-      if (c.placeholder && c.placeholder.length > 150) prob.push('placeholder longo');
-    }
-    for (const f of c.components || []) visitar(f, c);
-  };
-  for (const c of p.components || []) visitar(c, 'raiz');
-  if (v2) {
-    if (total > 40) prob.push(`${total} componentes (máx 40)`);
-    if (chars > 4000) prob.push(`${chars} caracteres de texto (máx 4000)`);
-    if (p.content || p.embeds?.length) prob.push('V2 com content/embeds');
-  }
-  return prob.map(x => `${onde}: ${x}`);
-}
-
-function validarModal(m, onde) {
-  const prob = [];
-  if (!m.custom_id || m.custom_id.length > 100) prob.push('custom_id do modal');
-  if (!m.title || m.title.length > 45) prob.push('título do modal');
-  if (!m.components?.length || m.components.length > 5) prob.push(`modal com ${m.components?.length} campos`);
-  for (const c of m.components) {
-    if (c.type !== 18) prob.push('campo fora de Label');
-    if (!c.label || c.label.length > 45) prob.push(`rótulo do campo: ${c.label}`);
-    if (c.description && c.description.length > 100) prob.push('descrição longa');
-    if (c.component.type === 21 && (c.component.options.length < 2 || c.component.options.length > 10)) prob.push('radio com opções inválidas');
-  }
-  return prob.map(x => `${onde}: ${x}`);
-}
+const { validarPayload, validarModal } = require('./validar');
 
 // ---------------- Discord simulado ----------------
 let seq = 1000;
@@ -126,6 +63,7 @@ const client = {
   ws: { ping: 42 },
 };
 for (const m of membros.values()) m.guild = guild, m.client = client;
+guild.client = client; // como no discord.js
 
 function interacao({ tipo, id, valores = [], campos = {}, comando, uid = 'u1', alvo, msg, dm = false }) {
   const m = membros.get(uid);
@@ -428,7 +366,6 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
     if (rota.endsWith('/messages/search')) return { total_results: 1, messages: [[{ id: 'm1', channel_id: 'c1', author: { id: 'u2' }, content: 'quem quer farmar?', timestamp: new Date().toISOString() }]] };
     throw new Error('rota inesperada ' + rota);
   } };
-  guild.client = client;
   assert.deepEqual(await require('../src/core/discord').contagemCargos({ id: 'g-novo', client }), { r1: 1, r2: 3 });
   i = await clicar('Últimas mensagens', { tipo: 'contexto', comando: 'Últimas mensagens', alvo: 'u2' });
   assert(texto(i).includes('quem quer farmar?') && texto(i).includes('channels/g1/c1/m1'), 'busca de mensagens não listou o resultado');
@@ -436,7 +373,7 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   assert(texto(i).includes('Acesso restrito'), 'busca aberta para membro comum');
   i = await clicar('Ver ficha', { tipo: 'contexto', comando: 'Ver ficha', alvo: 'u2' });
   assert(texto(i).includes('Ficha #') && texto(i).includes('Jogo com microfone'), 'Ver ficha não mostrou a ficha com o perfil');
-  delete client.rest; delete guild.client;
+  delete client.rest;
   i = await clicar('identidade por não-admin', { tipo: 'botao', id: 'identidade:editar', uid: 'u2', msg: {} });
   assert(texto(i).includes('Acesso restrito'), 'identidade aberta para não-admin');
   await clicar('aliancas:nova_ok', { tipo: 'modal', id: 'aliancas:nova_ok:alianca', campos: { nome: 'Os Bravos', desc: 'Parceiros desde 2025', icone: '' }, msg: {} });

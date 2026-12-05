@@ -391,6 +391,25 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   assert(texto(i).includes('<@u3>'), 'expurgo não achou o inativo');
   await clicar('expurgo:rodar', { tipo: 'botao', id: 'expurgo:rodar', msg: {} });
   assert(await db.one("SELECT avisado_em FROM expurgo_estado WHERE user_id = 'u3'"), 'aviso não registrado');
+  // Lista de inativos: avisar um, avisar todos, expurgar com confirmação
+  i = await clicar('expurgo:inativos', { tipo: 'botao', id: 'expurgo:inativos:7:0', msg: {} });
+  assert(texto(i).includes('<@u3>') && !texto(i).includes('<@u1>'), 'lista de inativos errada (imune apareceu ou inativo sumiu)');
+  await clicar('expurgo:inativos_dias', { tipo: 'menu', id: 'expurgo:inativos_dias', valores: ['60'], msg: {} });
+  i = await clicar('expurgo:avisar1 repetido', { tipo: 'botao', id: 'expurgo:avisar1:u3:3:0', msg: {} });
+  assert(texto(i).includes('já foi avisado'), 'avisou duas vezes no mesmo dia');
+  await db.query("DELETE FROM expurgo_estado WHERE user_id = 'u3'");
+  i = await clicar('expurgo:avisar1', { tipo: 'botao', id: 'expurgo:avisar1:u3:3:0', msg: {} });
+  assert(texto(i).includes('Aviso enviado para <@u3>'), 'aviso individual não saiu');
+  await db.query("DELETE FROM expurgo_estado WHERE user_id = 'u3'");
+  i = await clicar('expurgo:avisartodos', { tipo: 'botao', id: 'expurgo:avisartodos:60', msg: {} });
+  assert(texto(i).includes('Aviso entregue para'), 'avisar todos não respondeu');
+  i = await clicar('expurgo:remover1', { tipo: 'botao', id: 'expurgo:remover1:u3:3:0', msg: {} });
+  assert(texto(i).includes('expurgo:remover_ok:u3'), 'confirmação do expurgo manual não apareceu');
+  i = await clicar('expurgo:remover_ok', { tipo: 'botao', id: 'expurgo:remover_ok:u3:3:0', msg: {} });
+  assert(texto(i).includes('foi expurgado') && !membros.get('u3').roles.cache.has('r2'), 'expurgo manual não tirou o cargo');
+  membros.get('u3').roles.cache.set('r2', roles.get('r2')); // devolve para os próximos testes
+  await db.query("DELETE FROM expurgo_estado WHERE user_id = 'u3'");
+  console.log('✔ lista de inativos');
   await clicar('sugestoes:canal', { tipo: 'menu', id: 'sugestoes:canal', valores: ['c-sug'], msg: {} });
   await clicar('sugestoes:abrir', { tipo: 'botao', id: 'btn_enviar_sugestao', uid: 'u2', msg: {} });
   await clicar('sugestoes:enviar', { tipo: 'modal', id: 'sugestoes:enviar', uid: 'u2', campos: { titulo: 'Mais carros', desc: 'Precisamos de mais carros blindados.' } });
@@ -603,6 +622,46 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   i = await clicar('dev por não-dev', { tipo: 'botao', id: 'dev:gratis', uid: 'u2', msg: {} });
   assert(texto(i).includes('Acesso restrito'));
   const devMod = router.modulos.find(m => m.nome === 'dev');
+
+  // Ponte de Comando: todas as abas, com métricas de uso e histórico de servidores
+  const usoCore = require('../src/core/uso');
+  await usoCore.sincronizarServidores(client);
+  await usoCore.servidorSaiu({ id: 'g-saiu', name: 'Facção Que Saiu', memberCount: 40 });
+  await usoCore.descarregar();
+  assert((await db.one('SELECT COUNT(*)::int AS n FROM uso_modulos')).n > 0, 'uso dos módulos não foi gravado');
+  i = await clicar('/dev', { tipo: 'comando', comando: 'dev' });
+  assert(texto(i).includes('Ponte') && texto(i).includes('Alertas'), 'ponte de comando incompleta');
+  for (const id of ['dev:inicio:aba', 'dev:frota:membros:0:aba', 'dev:frota:ativos:0', 'dev:frota:parados:0', 'dev:premium:aba', 'dev:modulos:7', 'dev:modulos:90', 'dev:sistema:aba', 'dev:saidas:0']) {
+    i = await clicar(id, { tipo: 'botao', id, msg: {} });
+  }
+  assert(texto(i).includes('Facção Que Saiu'), 'servidor que saiu não aparece');
+  await clicar('dev:frota_ordem', { tipo: 'menu', id: 'dev:frota_ordem', valores: ['novos'], msg: {} });
+
+  // Aviso de vencimento: 1 DM ao dono por validade, renovação pela DM só pelo dono
+  await db.query("UPDATE server_config SET is_vip = true, vip_expira_em = NOW() + INTERVAL '2 days', vip_aviso_para = NULL WHERE guild_id = 'g1'");
+  const vipMod = router.modulos.find(m => m.nome === 'vip');
+  const dmsDono = [];
+  const enviarOriginal = membros.get('u1').user.send;
+  membros.get('u1').user.send = async (p) => { dmsDono.push(p); return {}; };
+  let rv = await vipMod.avisarVencimentos(client);
+  assert(rv.enviados === 1 && JSON.stringify(dmsDono).includes('vip:renovar_dm:g1'), 'DM de vencimento não saiu com botão');
+  rv = await vipMod.avisarVencimentos(client);
+  assert(rv.avisados === 0, 'aviso de vencimento repetiu');
+  membros.get('u1').user.send = enviarOriginal;
+  i = await clicar('dev:avisar_venc', { tipo: 'botao', id: 'dev:avisar_venc', msg: {} });
+  assert(texto(i).includes('já foram avisados'), 'botão de avisar vencimentos');
+  i = await clicar('vip:renovar_dm', { tipo: 'botao', id: 'vip:renovar_dm:g1', dm: true, msg: {} });
+  assert(i.resp[0][0] === 'modal', 'renovar pela DM não abriu o formulário');
+  const chave2 = devMod.gerarChave();
+  await db.query('INSERT INTO vip_keys (key, dias_validade, usos_max) VALUES ($1, 30, 1)', [chave2]);
+  i = await clicar('vip:enviar_dm por não-dono', { tipo: 'modal', id: 'vip:enviar_dm:g1', dm: true, uid: 'u2', campos: { chave: chave2 } });
+  assert(texto(i).includes('Acesso restrito'), 'não-dono renovou pela DM');
+  i = await clicar('vip:enviar_dm', { tipo: 'modal', id: 'vip:enviar_dm:g1', dm: true, campos: { chave: chave2 } });
+  assert(texto(i).includes('Premium ativado'), 'renovação pela DM falhou');
+  const vipDepois = await db.one("SELECT vip_expira_em > NOW() + INTERVAL '31 days' AS somou FROM server_config WHERE guild_id = 'g1'");
+  assert(vipDepois.somou, 'renovação não somou ao tempo que restava');
+  console.log('✔ ponte de comando e aviso de vencimento');
+
   const bk = await devMod.exportar('g1');
   bk.server_config.is_vip = true;
   await devMod.importar('g2', bk);

@@ -9,6 +9,7 @@ const cfgRepo = require('../repo/config');
 const theme = require('../ui/theme');
 const { env } = require('../core/env');
 const { log, webhook } = require('../core/log');
+const uso = require('../core/uso');
 
 const L = log('eventos');
 
@@ -27,15 +28,19 @@ function registrar(client) {
   }
 
   client.on(Events.GuildCreate, (g) => {
+    uso.servidorEntrou(g).catch(e => L.warn('histórico de entrada', e.message));
     webhook({ title: 'Entrou em um servidor', color: 0x10B981, description: `**${g.name}**\n\`${g.id}\` • ${g.memberCount} membros`, thumbnail: g.iconURL() ? { url: g.iconURL() } : undefined });
   });
   client.on(Events.GuildDelete, (g) => {
     cfgRepo.invalidar(g.id);
+    uso.servidorSaiu(g).catch(e => L.warn('histórico de saída', e.message));
     webhook({ title: 'Saiu de um servidor', color: 0xEF4444, description: `**${g.name || 'desconhecido'}**\n\`${g.id}\`` });
   });
 
   client.once(Events.ClientReady, async () => {
     for (const m of router.modulos) for (const t of m.agendas || []) scheduler.agendar({ ...t, nome: `${m.nome}.${t.nome}` });
+    uso.iniciar();
+    uso.sincronizarServidores(client).catch(e => L.warn('histórico de servidores', e?.message || e));
     await publicarComandos(client).catch(e => L.error('falha ao publicar comandos', e?.message || e));
     await sincronizarEmojis(client).catch(e => L.warn('emojis do app não sincronizados', e?.message || e));
   });

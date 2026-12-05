@@ -33,7 +33,7 @@ const MODULOS = {
   identidade: { cor: 0xEC4899, e: '🎭', nome: 'Identidade do Bot' },
   arquiteto: { cor: 0x8B5CF6, e: '🏗️', nome: 'Arquiteto' },
   vip:       { cor: 0xFACC15, e: '💎', nome: 'KodaFive Premium' },
-  dev:       { cor: 0x94A3B8, e: '🛠️', nome: 'Painel do Desenvolvedor' },
+  dev:       { cor: 0x0EA5E9, e: '🛰️', nome: 'Ponte de Comando' },
 };
 
 // Emojis próprios do app (enviados no 1º start pelo sync de emojis). Sem eles, usa o emoji reserva.

@@ -7,6 +7,7 @@ const { log } = require('./log');
 const L = log('agenda');
 const tarefas = [];
 const rodando = new Set();
+const ultimas = new Map(); // nome -> { quando, ms, erro } (para o painel do dev)
 let timer = null;
 let contador = 0;
 
@@ -21,11 +22,13 @@ async function tique(client) {
     if (!vez || rodando.has(t.nome)) continue;
     rodando.add(t.nome);
     const inicio = Date.now();
+    let erro = null;
     comTrava(`kf:${t.nome}`, () => t.run(client, p))
-      .catch(e => L.error(`tarefa ${t.nome} falhou`, e?.stack || e))
+      .catch(e => { erro = String(e?.message || e).slice(0, 200); L.error(`tarefa ${t.nome} falhou`, e?.stack || e); })
       .finally(() => {
         rodando.delete(t.nome);
         const ms = Date.now() - inicio;
+        ultimas.set(t.nome, { quando: new Date(inicio), ms, erro });
         if (ms > 20_000) L.warn(`tarefa ${t.nome} levou ${Math.round(ms / 1000)} s`);
       });
   }
@@ -46,4 +49,4 @@ async function emLotes(itens, fn, { lote = 5, pausa = 250 } = {}) {
   }
 }
 
-module.exports = { agendar, iniciar, tique, emLotes, tarefas };
+module.exports = { agendar, iniciar, tique, emLotes, tarefas, ultimas };

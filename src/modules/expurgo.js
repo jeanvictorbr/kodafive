@@ -11,6 +11,8 @@ const dc = require('../core/discord');
 const { ts, DIA_MS } = require('../core/time');
 const { emLotes } = require('../core/scheduler');
 
+const emAviso = new Set(); // servidores com "avisar todos" em andamento
+
 const conf = async (gid) => (await db.one('SELECT * FROM config_expurgo WHERE guild_id = $1', [gid]))
   || { guild_id: gid, ativo: false, dias_sem_ponto: 30, dias_sem_farm: 30, aviso_dias: 5 };
 
@@ -93,6 +95,74 @@ async function executar(client, guild, { manual = false } = {}) {
   return { avisados: r.avisar.length, removidos: removidos.length, total: r.total };
 }
 
+// ---------------------------------------------------------------- lista de inativos (ação manual)
+const DIAS_LISTA = [3, 7, 15, 30, 60];
+const POR_PAGINA = 5;
+
+// Membros da facção (sem os imunes) com quantos dias estão sem bater ponto, do mais sumido ao menos.
+async function semPonto(guild, c, cfg) {
+  const alvo = c.cargo_remover_id || cfg.cargo_aprovado_id;
+  if (!alvo) return null;
+  const [pontos, estados] = await Promise.all([
+    db.rows('SELECT user_id, MAX(entrada) AS u FROM bate_ponto WHERE guild_id = $1 GROUP BY user_id', [guild.id]),
+    db.rows('SELECT user_id, avisado_em FROM expurgo_estado WHERE guild_id = $1 AND aplicado_em IS NULL', [guild.id]),
+  ]);
+  const up = new Map(pontos.map(p => [p.user_id, new Date(p.u).getTime()]));
+  const av = new Map(estados.map(e => [e.user_id, e.avisado_em]));
+  const agora = Date.now();
+  const lista = [];
+  for (const m of (await dc.todosMembros(guild)).values()) {
+    if (m.user.bot || !m.roles.cache.has(alvo) || (c.cargo_manter_id && m.roles.cache.has(c.cargo_manter_id))) continue;
+    const ultimo = up.get(m.id) || null;
+    const base = Math.max(ultimo || 0, m.joinedTimestamp || 0);
+    lista.push({ m, ultimo, dias: Math.floor((agora - base) / DIA_MS), avisado: av.get(m.id) || null });
+  }
+  return { alvo, lista: lista.sort((a, b) => b.dias - a.dias) };
+}
+
+const avisadoHoje = (x) => x.avisado && Date.now() - new Date(x.avisado).getTime() < DIA_MS;
+
+async function telaInativos(ctx, dias, pagina, nota) {
+  const [c, cfg] = await Promise.all([conf(ctx.gid), ctx.cfg()]);
+  const r = await semPonto(ctx.guild, c, cfg);
+  if (!r) return kit.msg(kit.painel('expurgo', [
+    kit.texto('## 💤 Inativos\nDefina primeiro o **cargo da facção** no Expurgo para o bot saber quem avaliar.'),
+    nav.voltarModulo('expurgo'),
+  ]));
+  const filtrados = r.lista.filter(x => x.dias >= dias);
+  const p = nav.paginar(filtrados, pagina, POR_PAGINA);
+  const itens = [
+    kit.texto(`## 💤 Inativos • sem ponto há ${dias}+ dias\n**${filtrados.length}** de ${r.lista.length} membros da facção${c.cargo_manter_id ? ' (imunes fora da lista)' : ''}`),
+    nota ? kit.texto(nota) : null,
+    kit.linha(kit.menu({ id: 'expurgo:inativos_dias', placeholder: 'Dias sem ponto', opcoes: DIAS_LISTA.map(d => ({ rotulo: `Sem ponto há ${d}+ dias`, valor: String(d), padrao: d === dias })) })),
+    kit.sep(),
+  ];
+  if (!filtrados.length) itens.push(kit.texto('-# Ninguém está nessa situação. A facção está em dia.'));
+  for (const x of p.itens) {
+    const quando = x.ultimo ? `último ponto ${ts(x.ultimo, 'R')}` : 'nunca bateu ponto';
+    itens.push(kit.texto(`**${x.m.displayName}** • <@${x.m.id}>\n-# ${x.dias} dias • ${quando}${x.avisado ? ` • ⚠️ avisado ${ts(x.avisado, 'R')}` : ''}`));
+    itens.push(kit.linha(
+      kit.botao({ id: `expurgo:avisar1:${x.m.id}:${dias}:${p.pagina}`, rotulo: avisadoHoje(x) ? 'Avisado hoje' : 'Avisar por DM', emoji: { name: '✉️' }, desativado: avisadoHoje(x) }),
+      kit.botao({ id: `expurgo:remover1:${x.m.id}:${dias}:${p.pagina}`, rotulo: 'Expurgar', estilo: 'perigo', emoji: { name: '🧹' } }),
+    ));
+  }
+  const paraAvisar = filtrados.filter(x => !avisadoHoje(x)).length;
+  itens.push(kit.sep(), nav.botoesPagina(`expurgo:inativos:${dias}`, p.pagina, p.total), nav.voltarModulo('expurgo', [
+    kit.botao({ id: `expurgo:avisartodos:${dias}`, rotulo: `Avisar todos (${paraAvisar})`, estilo: 'primario', emoji: { name: '✉️' }, desativado: !paraAvisar }),
+    kit.botao({ id: `expurgo:inativos:${dias}:${p.pagina}`, emoji: 'atualizar' }),
+  ]));
+  return kit.msg(kit.painel('expurgo', itens));
+}
+
+async function avisarInativo(guild, cfg, x) {
+  const nome = cfg.nome_faccao || guild.name;
+  const ok = await dc.dm(x.m.user, cartaoDM({ modulo: 'expurgo', emoji: '⚠️', titulo: 'Aviso de inatividade', guild, faccao: nome, cor: 0xF59E0B,
+    texto: `Você está há **${x.dias} dias** sem registrar ponto.\nPara manter o seu cargo, volte a bater ponto o quanto antes.\nSem atividade, a liderança pode retirar o seu cargo.` }));
+  // conta como aviso do expurgo automático: o prazo de aviso começa agora
+  await db.query('INSERT INTO expurgo_estado (guild_id, user_id, avisado_em) VALUES ($1,$2,NOW()) ON CONFLICT (guild_id, user_id) DO UPDATE SET avisado_em = NOW(), aplicado_em = NULL', [guild.id, x.m.id]);
+  return ok;
+}
+
 async function painel(ctx) {
   const c = await conf(ctx.gid);
   const cfg = await ctx.cfg();
@@ -135,14 +205,91 @@ async function painel(ctx) {
     nav.voltar([
       kit.botao({ id: 'expurgo:alternar', rotulo: c.ativo ? 'Desligar' : 'Ligar', estilo: c.ativo ? 'perigo' : 'sucesso' }),
       kit.botao({ id: 'expurgo:simular', rotulo: 'Simular agora', estilo: 'primario', emoji: { name: '🔎' } }),
+      kit.botao({ id: 'expurgo:inativos:7:0', rotulo: 'Ver inativos', emoji: { name: '💤' } }),
     ]),
   ]), { efemero: true }), ...t.anexo };
 }
 
 module.exports = {
   nome: 'expurgo',
-  painel, analisar, executar,
+  painel, analisar, executar, semPonto,
   rotas: {
+    inativos: { vip: true, run: async (ctx, [dias, pag]) => { await ctx.adiar('update'); return ctx.atualizar(await telaInativos(ctx, +dias || 7, +pag || 0)); } },
+    inativos_dias: { vip: true, run: async (ctx) => { await ctx.adiar('update'); return ctx.atualizar(await telaInativos(ctx, +ctx.valores[0] || 7, 0)); } },
+    avisar1: {
+      vip: true,
+      run: async (ctx, [uid, dias, pag]) => {
+        await ctx.adiar('update');
+        const [c, cfg] = await Promise.all([conf(ctx.gid), ctx.cfg()]);
+        const x = (await semPonto(ctx.guild, c, cfg))?.lista.find(y => y.m.id === uid);
+        let nota;
+        if (!x) nota = '-# ⚠️ Esse membro não está mais na facção.';
+        else if (avisadoHoje(x)) nota = `-# ℹ️ <@${uid}> já foi avisado nas últimas 24 horas.`;
+        else {
+          const ok = await avisarInativo(ctx.guild, cfg, x);
+          cfgRepo.auditar(ctx.gid, ctx.uid, 'expurgo.avisar', uid);
+          nota = ok ? `-# ✅ Aviso enviado para <@${uid}>.` : `-# ⚠️ <@${uid}> está com a DM fechada. O aviso ficou registrado mesmo assim.`;
+        }
+        return ctx.atualizar(await telaInativos(ctx, +dias || 7, +pag || 0, nota));
+      },
+    },
+    avisartodos: {
+      vip: true,
+      run: async (ctx, [dias]) => {
+        if (emAviso.has(ctx.gid)) return ctx.info('Os avisos já estão sendo enviados. Aguarde terminar.');
+        emAviso.add(ctx.gid);
+        try {
+          await ctx.adiar('update');
+          const [c, cfg] = await Promise.all([conf(ctx.gid), ctx.cfg()]);
+          const alvos = ((await semPonto(ctx.guild, c, cfg))?.lista || []).filter(x => x.dias >= (+dias || 7) && !avisadoHoje(x)).slice(0, 100);
+          let ok = 0;
+          for (const x of alvos) {
+            if (await avisarInativo(ctx.guild, cfg, x)) ok++;
+            await new Promise(r => setTimeout(r, 400)); // ritmo seguro para não ser bloqueado pelo Discord
+          }
+          cfgRepo.auditar(ctx.gid, ctx.uid, 'expurgo.avisar_todos', `${ok}/${alvos.length}`);
+          const fechadas = alvos.length - ok;
+          return ctx.atualizar(await telaInativos(ctx, +dias || 7, 0, `-# ✅ Aviso entregue para **${ok}** de **${alvos.length}** membros.${fechadas ? ` ${fechadas} com DM fechada.` : ''}`));
+        } finally { emAviso.delete(ctx.gid); }
+      },
+    },
+    remover1: {
+      vip: true,
+      run: (ctx, [uid, dias, pag]) => ctx.atualizar(kit.msg(kit.painel('expurgo', [
+        kit.texto(`## 🧹 Expurgar membro\nRetirar o cargo da facção de <@${uid}> por inatividade?\n-# O membro recebe uma DM avisando. Dá para devolver o cargo depois, manualmente.`),
+        kit.linha(
+          kit.botao({ id: `expurgo:remover_ok:${uid}:${dias}:${pag}`, rotulo: 'Expurgar', estilo: 'perigo', emoji: { name: '🧹' } }),
+          kit.botao({ id: `expurgo:inativos:${dias}:${pag}`, rotulo: 'Cancelar' }),
+        ),
+      ]))),
+    },
+    remover_ok: {
+      vip: true,
+      run: async (ctx, [uid, dias, pag]) => {
+        await ctx.adiar('update');
+        const [c, cfg] = await Promise.all([conf(ctx.gid), ctx.cfg()]);
+        const alvo = c.cargo_remover_id || cfg.cargo_aprovado_id;
+        const m = alvo ? await ctx.guild.members.fetch(uid).catch(() => null) : null;
+        let nota;
+        if (!m || !m.roles.cache.has(alvo)) nota = `-# ℹ️ <@${uid}> já não tem o cargo da facção.`;
+        else if (!(await m.roles.remove(alvo, `KodaFive • expurgo manual por ${ctx.uid}`).then(() => true).catch(() => false))) {
+          nota = '-# ⚠️ Não consegui retirar o cargo. O cargo do bot precisa estar acima do cargo da facção.';
+        } else {
+          if (c.cargo_aplicar_id) await m.roles.add(c.cargo_aplicar_id, 'KodaFive • expurgo manual').catch(() => {});
+          await db.query('INSERT INTO expurgo_estado (guild_id, user_id, aplicado_em) VALUES ($1,$2,NOW()) ON CONFLICT (guild_id, user_id) DO UPDATE SET aplicado_em = NOW()', [ctx.gid, uid]);
+          const nome = cfg.nome_faccao || ctx.guild.name;
+          dc.dm(m.user, cartaoDM({ modulo: 'expurgo', emoji: '🧹', titulo: 'Cargo removido por inatividade', guild: ctx.guild, faccao: nome, cor: 0xDC2626,
+            texto: 'A liderança retirou o seu cargo por falta de atividade no bate-ponto.\nSe quiser voltar, fale com a liderança da facção.' }));
+          if (c.canal_log_id) {
+            dc.enviar(ctx.client, c.canal_log_id, cartaoLog({ modulo: 'expurgo', emoji: T.e('expurgo'), titulo: 'Expurgo manual', avatar: avatarDe(m.user),
+              linhas: [`**Membro:** <@${uid}>`, `**Por:** <@${ctx.uid}>`, '**Motivo:** inatividade no bate-ponto'] }));
+          }
+          cfgRepo.auditar(ctx.gid, ctx.uid, 'expurgo.remover', uid);
+          nota = `-# ✅ <@${uid}> foi expurgado.`;
+        }
+        return ctx.atualizar(await telaInativos(ctx, +dias || 7, +pag || 0, nota));
+      },
+    },
     dias: { vip: true, run: async (ctx, [campo]) => { await salvarConf(ctx.gid, { [campo]: +ctx.valores[0] }); return ctx.atualizar(await painel(ctx)); } },
     cargos: {
       vip: true,

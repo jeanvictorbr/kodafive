@@ -392,3 +392,23 @@ Pedido do dono depois de ver o Recrutamento antigo: levar o visual novo para o b
 - Teste pegou e corrigiu um caso: cargo sem lista de membros em cache derrubava o painel do Alerta. Agora mostra "—".
 - **Laboratório:** novos testes para a Central, o cartão de alistamento, a vitrine do farm e o Índice de Saúde.
 - `npm test`: **249 interações**, nenhum problema. Os testes cobrem imagem, queda para texto e canal sem permissão de anexo.
+
+## Ponte de Comando, inativos e aviso de vencimento (05/12/2026)
+
+### Painel do dev → Ponte de Comando (`/dev`)
+- 5 abas: **Ponte** (visão geral), **Frota** (servidores), **Premium**, **Módulos** e **Sistema**.
+- **Ponte:** imagem com status (ping, RAM, tempo no ar), 4 números (servidores, membros, Premium, ativos em 7 dias), gráfico de interações dos últimos 14 dias e os módulos mais usados; texto de "hoje" e **Alertas** (Premium vencendo, quem não renovou, contestações da Rede, erros, falhas de imagem, poucas chaves, mais saídas que entradas).
+- **Frota:** lista com uso em 30 dias, último uso e Premium; ordenar por membros, mais ativos, novos, parados ou Premium; ficha de cada servidor (uso por módulo, últimas ações da administração, dar/remover Premium, backup); página **Saíram do bot** (quanto tempo ficou, se saiu com Premium).
+- **Premium:** vencem em 7 dias (com ✉️ quando o dono já foi avisado), venceram e não renovaram em 30 dias, últimas ativações, botão para avisar vencimentos na hora.
+- **Módulos:** ranking em imagem de 7, 30 ou 90 dias, % dos servidores ativos que usam cada módulo e lista dos módulos sem uso.
+- **Sistema:** RAM, heap, latência do banco, interações e média de tempo, lentas, fila de imagens, tamanho das tabelas, última execução de cada tarefa agendada e os últimos erros.
+- Métricas novas: `core/uso.js` conta o uso de cada módulo em memória (pelo roteador) e grava 1x por minuto em `uso_modulos` (180 dias); `servidores_hist` guarda entrada e saída do bot. Migração `006_metricas.sql`.
+
+### Expurgo → Ver inativos (Premium)
+- Lista de quem está sem bater ponto há 3, 7, 15, 30 ou 60+ dias (imunes ficam fora), do mais sumido ao menos, 5 por página.
+- Por membro: **Avisar por DM** (1 vez a cada 24 h; conta como aviso do expurgo automático) e **Expurgar** (com confirmação, DM ao membro e cartão no canal de registro). Botão **Avisar todos**.
+
+### Premium → aviso de vencimento
+- 3 dias antes de vencer, o dono do servidor recebe uma DM com **Renovar com chave** e **Adquirir Premium**. Uma vez por validade (`vip_aviso_para`): renovou, vale de novo.
+- A renovação pela DM só funciona para o dono daquele servidor e soma ao tempo que resta.
+- `npm test`: **293 interações**, nenhum problema.

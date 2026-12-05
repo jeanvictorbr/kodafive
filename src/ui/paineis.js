@@ -513,8 +513,111 @@ async function alistamento(d) {
   return entregar(c);
 }
 
+// ---------------------------------------------------------------- painel do dev (ponte de comando)
+// Gráfico de área: serie = [{ rotulo, v }]
+function grafico(x, gx, gy, gw, gh, serie, cor) {
+  const n = serie.length;
+  const max = Math.max(1, ...serie.map(s => s.v));
+  x.lineWidth = 2; x.strokeStyle = 'rgba(255,255,255,0.07)';
+  for (let i = 0; i <= 3; i++) { const y = gy + (gh * i) / 3; x.beginPath(); x.moveTo(gx, y); x.lineTo(gx + gw, y); x.stroke(); }
+  if (!n) return;
+  const px = (i) => gx + (n <= 1 ? gw / 2 : (i * gw) / (n - 1));
+  const py = (v) => gy + gh - (v / max) * gh;
+  const area = x.createLinearGradient(0, gy, 0, gy + gh);
+  area.addColorStop(0, rgba(cor, 0.38)); area.addColorStop(1, rgba(cor, 0));
+  x.beginPath(); x.moveTo(px(0), gy + gh);
+  serie.forEach((s, i) => x.lineTo(px(i), py(s.v)));
+  x.lineTo(px(n - 1), gy + gh); x.closePath(); x.fillStyle = area; x.fill();
+  x.save(); x.shadowColor = cor; x.shadowBlur = 16;
+  x.beginPath(); serie.forEach((s, i) => (i ? x.lineTo(px(i), py(s.v)) : x.moveTo(px(i), py(s.v))));
+  x.lineWidth = 5; x.lineJoin = 'round'; x.strokeStyle = cor; x.stroke(); x.restore();
+  x.beginPath(); x.arc(px(n - 1), py(serie[n - 1].v), 9, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill();
+  kicker(x, `PICO ${max.toLocaleString('pt-BR')}`, gx + gw, gy - 14, 'rgba(255,255,255,0.5)', 18, 'right');
+  kicker(x, serie[0].rotulo, gx, gy + gh + 34, 'rgba(255,255,255,0.45)', 18);
+  kicker(x, serie[n - 1].rotulo, gx + gw, gy + gh + 34, 'rgba(255,255,255,0.45)', 18, 'right');
+}
+
+// Barras horizontais: itens = [{ nome, v, sub? }]
+function listaBarras(x, bx, by, bw, alt, itens, cor) {
+  const max = Math.max(1, ...itens.map(i => i.v));
+  itens.forEach((it, i) => {
+    const y = by + i * alt;
+    fonte(x, 26, 'KF Texto'); x.fillStyle = '#fff'; x.textAlign = 'left';
+    x.fillText(caber(x, limpo(it.nome, '—'), bw * 0.6, 26, 'KF Texto', 18), bx, y + 26);
+    kicker(x, `${Number(it.v).toLocaleString('pt-BR')}${it.sub ? `  •  ${it.sub}` : ''}`, bx + bw, y + 26, 'rgba(255,255,255,0.6)', 19, 'right');
+    retangulo(x, bx, y + 40, bw, 10, 5); x.fillStyle = 'rgba(255,255,255,0.07)'; x.fill();
+    const w = Math.max(10, (it.v / max) * bw);
+    retangulo(x, bx, y + 40, w, 10, 5); x.fillStyle = i === 0 ? cor : rgba(cor, 0.65); x.fill();
+  });
+}
+
+// d = { cor, semente, versao, ping, ram, noAr, alertas, kpis: [{ rotulo, valor, sub, tom }] (4), serie: [{ rotulo, v }], modulos: [{ nome, v }] }
+async function bordo(d) {
+  const W = 1500, H = 900, P = 56, cor = d.cor || '#7C3AED';
+  const { c, x } = tela(W, H, cor, d.semente);
+
+  kicker(x, 'KODA STUDIOS  •  PONTE DE COMANDO', P, 84, cor, 24);
+  x.fillStyle = '#fff';
+  x.fillText(caber(x, `KODAFIVE ${limpo(d.versao, '')}`.trim().toUpperCase(), 760, 70, 'KF Display', 40), P, 160);
+
+  // status dos sistemas
+  const sw = 560, sx = W - P - sw;
+  vidro(x, sx, 44, sw, 128, { borda: rgba(d.alertas ? '#FACC15' : '#22C55E', 0.45) });
+  pontoVivo(x, sx + 44, 92, 11);
+  kicker(x, d.alertas ? `ONLINE  •  ${d.alertas} ${d.alertas === 1 ? 'ALERTA' : 'ALERTAS'}` : 'TODOS OS SISTEMAS ONLINE', sx + 72, 101, d.alertas ? '#FACC15' : '#4ADE80', 22);
+  kicker(x, `PING ${d.ping} MS   •   RAM ${d.ram} MB   •   NO AR ${limpo(d.noAr, '—').toUpperCase()}`, sx + 32, 148, 'rgba(255,255,255,0.65)', 19);
+
+  // 4 números grandes
+  const kp = (d.kpis || []).slice(0, 4), gap = 18, ky = 204, kh = 170;
+  const kw = (W - P * 2 - gap * 3) / 4;
+  kp.forEach((k, i) => {
+    const kx = P + i * (kw + gap);
+    vidro(x, kx, ky, kw, kh, { r: 20 });
+    const tom = TONS[k.tom];
+    if (tom) { retangulo(x, kx, ky + 24, 5, kh - 48, 3); x.fillStyle = tom; x.fill(); }
+    kicker(x, limpo(k.rotulo, '').toUpperCase(), kx + 26, ky + 44, 'rgba(255,255,255,0.55)', 19);
+    x.fillStyle = tom || '#fff';
+    x.fillText(caber(x, String(k.valor), kw - 52, 72, 'KF Display', 30), kx + 26, ky + 122);
+    if (k.sub) { fonte(x, 22, 'KF Texto'); x.fillStyle = 'rgba(255,255,255,0.6)'; x.fillText(caber(x, limpo(k.sub, ''), kw - 52, 22, 'KF Texto', 16), kx + 26, ky + 152); }
+  });
+
+  // gráfico de uso
+  const py0 = ky + kh + 28, ph = H - py0 - 84, gw = 860;
+  vidro(x, P, py0, gw, ph);
+  kicker(x, `INTERAÇÕES POR DIA  •  ${d.serie?.length || 0} DIAS`, P + 30, py0 + 46, cor, 21);
+  grafico(x, P + 40, py0 + 96, gw - 80, ph - 170, d.serie || [], cor);
+
+  // módulos mais usados
+  const mx = P + gw + gap, mw = W - P - mx;
+  vidro(x, mx, py0, mw, ph);
+  kicker(x, 'MÓDULOS MAIS USADOS', mx + 30, py0 + 46, cor, 21);
+  const mods = (d.modulos || []).slice(0, 6);
+  if (mods.length) listaBarras(x, mx + 30, py0 + 70, mw - 60, (ph - 100) / 6, mods, cor);
+  else { fonte(x, 24, 'KF Texto'); x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillText('Sem uso registrado ainda.', mx + 30, py0 + 110); }
+
+  marca(x, W, H, cor);
+  return entregar(c);
+}
+
+// d = { cor, semente, kicker, titulo, itens: [{ nome, v, sub }] (até 12) }
+async function ranking(d) {
+  const itens = (d.itens || []).slice(0, 12);
+  const W = 1500, P = 56, alt = 64, H = Math.max(420, 230 + itens.length * alt + 70), cor = d.cor || '#7C3AED';
+  const { c, x } = tela(W, H, cor, d.semente);
+  kicker(x, limpo(d.kicker, 'KODAFIVE').toUpperCase(), P, 84, cor, 24);
+  x.fillStyle = '#fff';
+  x.fillText(caber(x, limpo(d.titulo, '').toUpperCase(), W - P * 2, 60, 'KF Display', 36), P, 154);
+  vidro(x, P, 190, W - P * 2, H - 190 - 70);
+  if (itens.length) listaBarras(x, P + 36, 214, W - P * 2 - 72, alt, itens, cor);
+  else { fonte(x, 26, 'KF Texto'); x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillText('Nada registrado neste período.', P + 36, 260); }
+  marca(x, W, H, cor);
+  return entregar(c);
+}
+
 // API: cada função já passa pela fila e nunca rejeita
 module.exports = {
+  bordo: (chave, d) => desenhar(chave, () => bordo(d), { urgente: true }),
+  ranking: (chave, d) => desenhar(chave, () => ranking(d), { urgente: true }),
   ponto: (chave, d, o) => desenhar(chave, () => ponto(d), o),
   perfil: (chave, d) => desenhar(chave, () => perfil(d), { urgente: true }),
   escada: (chave, d) => desenhar(chave, () => escada(d), { urgente: true }),

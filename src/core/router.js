@@ -6,6 +6,7 @@ const { Ctx } = require('./ctx');
 const perms = require('./perms');
 const kit = require('../ui/kit');
 const { log, webhook } = require('./log');
+const uso = require('./uso');
 
 const L = log('rotas');
 const rotas = new Map();      // 'modulo:acao' -> handler
@@ -54,6 +55,7 @@ async function executar(ctx, h, args, extra) {
     return ctx.erro(`Esta ação é exclusiva para ${perms.NOMES[h.perm] || 'a equipe autorizada'}.`, { titulo: 'Acesso restrito' });
   }
   if (h.vip && !(await ctx.premium())) return ofertaPremium(ctx);
+  uso.contar(ctx.gid, h.modulo);
   return h.run(ctx, args, extra);
 }
 
@@ -92,14 +94,22 @@ async function tratar(i) {
   } catch (e) {
     const codigo = Math.random().toString(36).slice(2, 7).toUpperCase();
     L.error(`[${codigo}] ${i.customId || i.commandName}:`, e?.stack || e);
+    stats.erros++;
+    ultimosErros.unshift({ codigo, rota: String(i.customId || i.commandName || '?').slice(0, 60), msg: String(e?.message || e).slice(0, 140), gid: i.guildId, quando: new Date() });
+    ultimosErros.length = Math.min(ultimosErros.length, 15);
     webhook({ title: `Erro ${codigo}`, description: `\`${i.customId || i.commandName}\`\n\`\`\`${String(e?.message || e).slice(0, 900)}\`\`\``, color: 0xEF4444,
       footer: { text: `servidor ${i.guildId}` } });
     if (ctx) await ctx.erro(`Algo deu errado do nosso lado. Já fomos avisados.\n-# Código do erro: \`${codigo}\``).catch(() => {});
   } finally {
     ctx?.fim();
     const ms = Date.now() - inicio;
-    if (ms > 2500) L.warn(`interação lenta (${ms} ms): ${i.customId || i.commandName}`);
+    stats.interacoes++; stats.msTotal += ms;
+    if (ms > 2500) { stats.lentas++; L.warn(`interação lenta (${ms} ms): ${i.customId || i.commandName}`); }
   }
 }
 
-module.exports = { carregar, tratar, resolver, rotas, comandos, modulos, executar };
+// Números desde que o bot ligou (painel do dev)
+const stats = { interacoes: 0, lentas: 0, erros: 0, msTotal: 0 };
+const ultimosErros = [];
+
+module.exports = { carregar, tratar, resolver, rotas, comandos, modulos, executar, stats, ultimosErros };

@@ -8,6 +8,8 @@ const { PermissionFlagsBits: P, ChannelType, OverwriteType } = require('discord.
 const FILA = { simultaneas: 2, pausa: 350 };
 const espera = (ms) => new Promise(r => setTimeout(r, ms));
 const MOTIVO = 'KodaFive • Arquiteto';
+// discord.js 14.2x: a cor do cargo mora em `colors` (`color` está obsoleto e só gera aviso)
+const corDe = (r) => r?.colors?.primaryColor ?? r?.color ?? 0;
 
 // ---------------------------------------------------------------- permissões de cada canal
 // As permissões que o bot põe nos canais. Só usa o que o próprio bot tem (o Discord recusa dar o que você não tem).
@@ -74,7 +76,7 @@ async function passo(guild, obra, a, ad) {
   switch (a.t) {
     case 'cargo.criar': {
       const c = cargo(a.chave);
-      const r = await tentar(() => guild.roles.create({ name: c.nome, color: c.cor || 0, hoist: !!c.separado, mentionable: false, permissions: 0n, reason: MOTIVO }));
+      const r = await tentar(() => guild.roles.create({ name: c.nome, colors: { primaryColor: c.cor || 0 }, hoist: !!c.separado, mentionable: false, permissions: 0n, reason: MOTIVO }));
       ids[`cargo:${a.chave}`] = r.id; obra.criados.push({ tipo: 'cargo', id: r.id });
       return;
     }
@@ -85,16 +87,34 @@ async function passo(guild, obra, a, ad) {
       if (!r) { obra.avisos.push(`O cargo ${c.base} sumiu durante a obra; não foi alterado.`); return; }
       ids[`cargo:${a.chave}`] = r.id;
       if (!r.editable) { obra.avisos.push(`O cargo ${r.name} está acima do bot; ficou como estava.`); return; }
-      obra.antes.push({ tipo: 'cargo', id: r.id, dados: { nome: r.name, cor: r.color, separado: r.hoist } });
-      await tentar(() => r.edit({ name: c.nome, color: c.cor || r.color, hoist: !!c.separado, reason: MOTIVO }));
+      obra.antes.push({ tipo: 'cargo', id: r.id, dados: { nome: r.name, cor: corDe(r), separado: r.hoist } });
+      await tentar(() => r.edit({ name: c.nome, colors: { primaryColor: c.cor || corDe(r) }, hoist: !!c.separado, reason: MOTIVO }));
       return;
     }
     case 'cargos.ordenar': {
-      const topo = guild.members.me.roles.highest.position;
-      const lista = planta.cargos.map(c => guild.roles.cache.get(ids[`cargo:${c.chave}`])).filter(r => r && r.editable);
+      if (!bot.has(P.ManageRoles)) { obra.avisos.push('A ordem dos cargos ficou como estava: o bot não tem a permissão Gerenciar cargos.'); return; }
+      // posições atuais (o cache pode estar defasado depois de criar vários cargos)
+      await guild.roles.fetch?.().catch(() => null);
+      const lista = [...new Set(planta.cargos.map(c => guild.roles.cache.get(ids[`cargo:${c.chave}`])).filter(r => r && r.editable && r.id !== guild.id))];
       if (!lista.length) return;
-      obra.antes.push({ tipo: 'ordemCargos', dados: lista.map(r => ({ id: r.id, posicao: r.position })) });
-      await tentar(() => guild.roles.setPositions(lista.map((r, i) => ({ role: r.id, position: Math.max(1, topo - 1 - i) }))));
+      // Só troca de lugar entre os cargos que o bot pode mexer, reaproveitando as posições que eles já ocupam.
+      // Assim nenhum cargo acima do bot nem de integração (outros bots, impulso) muda de posição:
+      // mandar "logo abaixo do bot" empurrava esses cargos e o Discord recusava tudo com 50013.
+      const editaveis = [...guild.roles.cache.values()]
+        .filter(r => r.id !== guild.id && r.editable)
+        .sort((a, b) => b.position - a.position);
+      const daObra = new Set(lista.map(r => r.id));
+      const ordem = [...lista, ...editaveis.filter(r => !daObra.has(r.id))];
+      const vagas = editaveis.map(r => r.position);
+      const mudar = ordem.map((r, i) => ({ role: r.id, position: vagas[i] })).filter(({ role, position }) => guild.roles.cache.get(role).position !== position);
+      if (!mudar.length) return;
+      obra.antes.push({ tipo: 'ordemCargos', dados: ordem.map(r => ({ id: r.id, posicao: r.position })) });
+      try {
+        await tentar(() => guild.roles.setPositions(mudar));
+      } catch (e) {
+        if (e?.code !== 50013) throw e;
+        obra.avisos.push(`A ordem dos cargos ficou como estava: o Discord recusou. Em Configurações do servidor › Cargos, arraste o cargo ${guild.members.me.roles.highest.name} para o topo da lista e rode a obra de novo.`);
+      }
       return;
     }
     case 'cat.criar': {
@@ -283,7 +303,7 @@ async function desfazer(guild, obra, ad) {
       }), `canal ${a.dados.nome}`);
     } else if (a.tipo === 'cargo') {
       const r = guild.roles.cache.get(a.id);
-      if (r?.editable) await tenta(() => r.edit({ name: a.dados.nome, color: a.dados.cor, hoist: a.dados.separado, reason: `${MOTIVO} (desfazer)` }), `cargo ${a.dados.nome}`);
+      if (r?.editable) await tenta(() => r.edit({ name: a.dados.nome, colors: { primaryColor: a.dados.cor ?? 0 }, hoist: a.dados.separado, reason: `${MOTIVO} (desfazer)` }), `cargo ${a.dados.nome}`);
     }
   }
   // 4) apaga o que a obra criou: canais (primeiro os de dentro), depois categorias, depois cargos

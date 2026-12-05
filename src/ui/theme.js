@@ -33,6 +33,7 @@ const MODULOS = {
   identidade: { cor: 0xEC4899, e: '🎭', nome: 'Identidade do Bot' },
   arquiteto: { cor: 0x8B5CF6, e: '🏗️', nome: 'Arquiteto' },
   vip:       { cor: 0xFACC15, e: '💎', nome: 'KodaFive Premium' },
+  novidades: { cor: 0x8B5CF6, e: '📣', nome: 'Novidades' },
   dev:       { cor: 0x0EA5E9, e: '🛰️', nome: 'Ponte de Comando' },
 };
 

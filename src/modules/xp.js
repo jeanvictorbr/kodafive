@@ -209,6 +209,7 @@ module.exports = {
       },
     },
     publicar: {
+      adiar: 'reply', // consulta + envio no canal passam de 2 s às vezes
       run: async (ctx) => {
         const top = await db.rows('SELECT user_id, xp, nivel FROM membros WHERE guild_id = $1 ORDER BY xp DESC LIMIT 10', [ctx.gid]);
         await ctx.i.channel.send(kit.msg(kit.painel('xp', [

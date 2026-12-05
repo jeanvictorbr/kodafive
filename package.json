@@ -1,6 +1,6 @@
 {
   "name": "kodafive",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "KodaFive — sistema de gestão profissional para facções de RP (Discord).",
   "main": "index.js",
   "scripts": {

@@ -49,7 +49,8 @@ function mkServidor(gid, { perms = PERM_PADRAO, topoBot = 50, comunidade = false
       edit: async (o) => {
         if (!botPerm.has(PF.ManageRoles) || !r.editable) throw erroDc(50013, 'Missing Permissions');
         if (o.name != null) { if (String(o.name).length > 100) throw erroDc(50035); r.name = o.name; }
-        if (o.color != null) r.color = o.color;
+        if ('color' in o) throw new Error('use colors, não color (obsoleto no discord.js)');
+        if (o.colors?.primaryColor != null) r.color = o.colors.primaryColor;
         if ('hoist' in o) r.hoist = !!o.hoist;
         return r;
       },
@@ -67,9 +68,12 @@ function mkServidor(gid, { perms = PERM_PADRAO, topoBot = 50, comunidade = false
       if (roles.size >= 250) throw erroDc(30005);
       if (BigInt(o.permissions || 0n) & ~botPerm.bits) throw erroDc(50013);
       for (const r of roles.values()) if (r.position >= 1 && r.id !== gid) r.position++;
-      return mkRole({ id: nid(), name: o.name, color: o.color || 0, hoist: !!o.hoist, position: 1 });
+      return mkRole({ id: nid(), name: o.name, color: ('color' in o) ? (() => { throw new Error('use colors, não color (obsoleto no discord.js)'); })() : (o.colors?.primaryColor || 0), hoist: !!o.hoist, position: 1 });
     },
     setPositions: async (lista) => {
+      // Discord: pôr um cargo numa posição ocupada por outro que o bot não controla empurra esse outro → 50013
+      const vagas = new Set([...roles.values()].filter(r => r.editable && r.id !== gid).map(r => r.position));
+      for (const { position } of lista) if (!vagas.has(position)) throw erroDc(50013, 'empurraria cargo fora do alcance do bot');
       for (const { role, position } of lista) {
         const r = roles.get(role);
         if (!r?.editable || position >= botRole.position) throw erroDc(50013, 'posição acima do bot');

@@ -18,7 +18,7 @@ function ler(guild) {
   const cargos = [...(guild.roles?.cache?.values() ?? [])]
     .filter(r => r.id !== guild.id)
     .map(r => ({
-      id: r.id, nome: r.name, cor: r.color ?? 0, posicao: r.position ?? 0, separado: !!r.hoist,
+      id: r.id, nome: r.name, cor: r.colors?.primaryColor ?? r.color ?? 0, posicao: r.position ?? 0, separado: !!r.hoist,
       gerenciado: !!r.managed, editavel: !r.managed && (r.position ?? 0) < topoBot,
     }))
     .sort((a, b) => b.posicao - a.posicao);

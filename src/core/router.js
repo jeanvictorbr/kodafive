@@ -56,6 +56,8 @@ async function executar(ctx, h, args, extra) {
   }
   if (h.vip && !(await ctx.premium())) return ofertaPremium(ctx);
   uso.contar(ctx.gid, h.modulo);
+  // rotas pesadas (imagem, várias consultas): adia já, antes do trabalho que pode travar o processo
+  if (h.adiar && !h.abreModal) await ctx.adiar(typeof h.adiar === 'string' ? h.adiar : undefined);
   return h.run(ctx, args, extra);
 }
 
@@ -92,6 +94,13 @@ async function tratar(i) {
       await executar(ctx, r.h, r.args);
     }
   } catch (e) {
+    // Interação expirada (passou dos 3 s) ou já respondida: não há mais como responder a ela.
+    // Não é erro do código da rota; registra como aviso e não tenta mandar outra resposta.
+    if (e?.code === 10062 || e?.code === 40060) {
+      L.warn(`interação expirou antes da resposta (${Date.now() - inicio} ms, código ${e.code}): ${i.customId || i.commandName}`);
+      stats.expiradas++;
+      return;
+    }
     const codigo = Math.random().toString(36).slice(2, 7).toUpperCase();
     L.error(`[${codigo}] ${i.customId || i.commandName}:`, e?.stack || e);
     stats.erros++;
@@ -109,7 +118,7 @@ async function tratar(i) {
 }
 
 // Números desde que o bot ligou (painel do dev)
-const stats = { interacoes: 0, lentas: 0, erros: 0, msTotal: 0 };
+const stats = { interacoes: 0, lentas: 0, erros: 0, expiradas: 0, msTotal: 0 };
 const ultimosErros = [];
 
 module.exports = { carregar, tratar, resolver, rotas, comandos, modulos, executar, stats, ultimosErros };

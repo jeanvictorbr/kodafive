@@ -140,6 +140,7 @@ async function inicio(ctx) {
 }
 
 async function estudio(ctx, r, { nota } = {}) {
+  await ctx.adiar(); // a prévia em imagem pode passar dos 3 s do Discord: adia antes de desenhar
   const a = await analisar(ctx, r);
   const { planta, dif } = a;
   const buf = await imagem(ctx.gid, planta, dif);

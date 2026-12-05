@@ -717,6 +717,34 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   i = await clicar('/ajuda por membro comum', { tipo: 'comando', comando: 'ajuda', uid: 'u2' });
   assert(texto(i).includes('/kodafive') && !texto(i).includes('Acesso restrito'), '/ajuda fechada ou sem comandos');
   console.log('✔ divulgação');
+
+  // Novidades (changelog público em imagem)
+  const changelog = require('../src/data/novidades');
+  const pkgVersao = require('../package.json').version;
+  assert.equal(changelog[0].versao, pkgVersao, `changelog sem a versão ${pkgVersao} no topo de src/data/novidades.js`);
+  const T = require('../src/ui/theme');
+  for (const v of changelog) {
+    assert(/^\d{4}-\d{2}-\d{2}$/.test(v.data) && v.titulo && v.itens.length, `changelog v${v.versao} incompleto`);
+    for (const it of v.itens) {
+      assert(['novo', 'melhoria', 'correcao'].includes(it.tipo), `v${v.versao}: tipo inválido ${it.tipo}`);
+      assert(!it.modulo || T.MODULOS[it.modulo], `v${v.versao}: módulo desconhecido ${it.modulo}`);
+      assert(it.texto.length <= 140, `v${v.versao}: texto longo demais para a imagem: ${it.texto}`);
+    }
+  }
+  assert.equal(new Set(changelog.map(v => v.versao)).size, changelog.length, 'versão repetida no changelog');
+  i = await clicar('/novidades por membro comum', { tipo: 'comando', comando: 'novidades', uid: 'u2' });
+  const pNov = i.resp.find(([, p]) => p?.files?.[0]?.name === 'novidades.jpg')?.[1];
+  assert(pNov && Buffer.isBuffer(pNov.files[0].attachment) && JSON.stringify(pNov.components).includes('attachment://novidades.jpg'), `/novidades sem imagem: ${texto(i).slice(0, 300)}`);
+  assert(!texto(i).includes('Acesso restrito') && texto(i).includes('Versão atual'), '/novidades fechada ou sem marcação de versão atual');
+  i = await clicar('novidades: mais antiga', { tipo: 'botao', id: 'novidades:ver:1:qg', uid: 'u2', msg: {} });
+  assert(texto(i).includes(`v${changelog[1].versao}`) && texto(i).includes('qg:home'), 'navegação do changelog falhou');
+  i = await clicar('novidades: menu de versões', { tipo: 'menu', id: 'novidades:versao:ajuda', valores: [String(changelog.length - 1)], uid: 'u2', msg: {} });
+  assert(texto(i).includes(`v${changelog[changelog.length - 1].versao}`) && texto(i).includes('novidades:ajuda'), 'menu do changelog falhou');
+  i = await clicar('novidades: voltar para ajuda', { tipo: 'botao', id: 'novidades:ajuda', uid: 'u2', msg: {} });
+  assert(texto(i).includes('/novidades'), 'voltar do changelog para a ajuda falhou');
+  i = await clicar('Central com botão de novidades', { tipo: 'comando', comando: 'kodafive' });
+  assert(texto(i).includes('novidades:ver:0:qg'), 'Central sem botão de Novidades');
+  console.log('✔ novidades');
   await clicar('/kodafive final', { tipo: 'comando', comando: 'kodafive' });
   await clicar('painel desatualizado', { tipo: 'botao', id: 'btn_que_nao_existe', msg: {} });
 

@@ -100,6 +100,7 @@ async function home(ctx) {
       kit.botao({ id: 'qg:faccao', rotulo: 'Nome da facção', emoji: 'editar' }),
       kit.botao({ id: 'saude:painel', rotulo: 'Ver diagnóstico', emoji: 'saude' }),
       kit.botao({ id: 'permissoes:painel', rotulo: 'Permissões do bot', emoji: 'permissoes' }),
+      kit.botao({ id: 'novidades:ver:0:qg', rotulo: `Novidades v${env.version}`, emoji: 'novidades' }),
       kit.botao({ id: 'qg:home', emoji: 'atualizar' }),
     ),
     kit.rodape(`v${env.version}`),
@@ -135,18 +136,22 @@ function ajuda() {
       '`/perfil` Patente, XP, horas e farm de um membro • *member card*',
       '`/rede` Seu registro na Rede KodaFive • *your network record*',
       '`/buscar` Busca de mensagens (liderança) • *message search*',
+      '`/novidades` Tudo o que mudou no bot • *changelog*',
       '`/ajuda` Esta tela • *this screen*',
     ].join('\n')),
     kit.sep(),
     kit.texto('### Como começar\nUm administrador usa `/kodafive` e segue os passos de implantação.\n-# An administrator runs `/kodafive` and follows the setup steps.'),
-    kit.linha(kit.botao({ url: T.MARCA.site, rotulo: 'Suporte / Support', emoji: { name: '💬' } })),
+    kit.linha(
+      kit.botao({ id: 'novidades:ver:0:ajuda', rotulo: `Novidades v${env.version}`, emoji: 'novidades', estilo: 'primario' }),
+      kit.botao({ url: T.MARCA.site, rotulo: 'Suporte / Support', emoji: { name: '💬' } }),
+    ),
     kit.rodape(`v${env.version}`),
   ]), { efemero: true });
 }
 
 module.exports = {
   nome: 'qg',
-  home, abrir, saudeSelo,
+  home, abrir, saudeSelo, ajuda,
   comandos: [{
     perm: 'publico',
     dados: new SlashCommandBuilder().setName('ajuda').setDescription('Ajuda e comandos do KodaFive. / Help and commands.')

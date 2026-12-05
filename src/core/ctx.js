@@ -28,7 +28,10 @@ class Ctx {
     this.abreModal = abreModal;
     this._defer = null;
     this._modo = modo === 'auto' ? (i.isMessageComponent?.() || (i.isModalSubmit?.() && i.isFromMessage?.()) ? 'update' : 'reply') : modo;
-    if (!abreModal) this._timer = setTimeout(() => this._adiar(), LIMITE_DEFER);
+    // O prazo de 3 s conta de quando o Discord criou a interação, não de quando ela chegou aqui:
+    // se ela já chegou atrasada (rede/fila), adiamos mais cedo.
+    const atraso = Math.min(Math.max(Date.now() - (i.createdTimestamp || Date.now()), 0), LIMITE_DEFER - 300);
+    if (!abreModal) this._timer = setTimeout(() => this._adiar(), LIMITE_DEFER - atraso);
   }
 
   _adiar() {

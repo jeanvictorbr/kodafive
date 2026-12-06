@@ -162,7 +162,7 @@ const recusa = async (p, codigo) => { try { await p; } catch (e) { assert.strict
     const sig = crypto.createHmac('sha256', process.env.SESSION_SECRET).update(corpo).digest('base64url');
     const cookie = `koda_sessao=${corpo}.${sig}`;
 
-    const pag = await fetch(`${SITE}/painel/${GID}`, { headers: { cookie } });
+    const pag = await fetch(`${SITE}/painel/kodafive/${GID}`, { headers: { cookie } });
     const html = await pag.text();
     assert.strictEqual(pag.status, 200); assert.match(html, /Facção Teste/); assert.match(html, /Os Crias/); assert.match(html, /fichas/);
     ok('e2e: a Mesa carrega a configuração real pelo bot');
@@ -184,7 +184,7 @@ const recusa = async (p, codigo) => { try { await p; } catch (e) { assert.strict
 
     const neg = await fetch(`${SITE}/api/servidor/${GID}`, { method: 'POST', headers: { cookie: cookie.slice(0, -10) + (cookie.at(-10) === 'A' ? 'B' : 'A') + cookie.slice(-9), 'content-type': 'application/json', origin: SITE }, body: JSON.stringify({ patch: { nome_faccao: 'hack' } }) });
     assert.strictEqual(neg.status, 401);
-    const outro = (await fetch(`${SITE}/painel/${GID}`, { redirect: 'manual' })).status;
+    const outro = (await fetch(`${SITE}/painel/kodafive/${GID}`, { redirect: 'manual' })).status;
     assert.strictEqual(outro, 302);
     ok('e2e: sessão adulterada e visitante sem login são barrados');
     ponte.parar();

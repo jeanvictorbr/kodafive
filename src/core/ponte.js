@@ -9,6 +9,7 @@ const { log, webhook } = require('./log');
 const perms = require('./perms');
 const cfgRepo = require('../repo/config');
 const db = require('./db');
+const T = require('../ui/theme');
 
 const L = log('ponte');
 
@@ -213,6 +214,8 @@ async function gravarTabela(tabela, gid, patch) {
   await db.query(`UPDATE ${tabela} SET ${k.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE guild_id = $1`, [gid, ...k.map((c) => patch[c])]);
 }
 
+const corDe = (id) => `#${((T.MODULOS[id]?.cor ?? T.MARCA.cor) >>> 0).toString(16).padStart(6, '0')}`;
+
 // mensagem do painel publicado (quando o módulo guarda o ID)
 function painelPublicado(s, cfg, guild) {
   if (!s.painel) return null;
@@ -407,9 +410,10 @@ const OPS = {
     const proprias = await linhasProprias(guild.id);
     return {
       servidor: { id: guild.id, nome: guild.name, icone: icone(guild), membros: guild.memberCount },
+      bot: { nome: guild.members?.me?.displayName || client.user?.username || 'KodaFive', avatar: client.user?.displayAvatarURL?.({ size: 128, extension: 'webp' }) || null },
       premium: { ativo: await cfgRepo.premium(cfg), expira: cfg.vip_expira_em ? new Date(cfg.vip_expira_em).toISOString() : null },
       secoes: SECOES.map((s) => ({ id: s.id, grupo: s.grupo, titulo: s.titulo, icone: s.icone, desc: s.desc, premium: !!s.premium,
-        publicar: !!s.publicar, rastreia: !!s.painel, lista: s.lista || null, publicado: painelPublicado(s, cfg, guild),
+        publicar: !!s.publicar, rastreia: !!s.painel, banner: s.publicar ? T.banner(s.id) : null, cor: corDe(s.id), lista: s.lista || null, publicado: painelPublicado(s, cfg, guild),
         campos: s.campos.map(({ padrao, ...c }) => {
           const k = s.tabela ? `${s.id}.${c.chave}` : c.chave;
           return { ...c, chave: k, valor: valorAtual(s.tabela ? proprias[s.id] : cfg, CAMPOS.get(k)) };

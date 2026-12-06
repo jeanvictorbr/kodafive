@@ -52,7 +52,7 @@ async function painel(ctx) {
 
 module.exports = {
   nome: 'tags',
-  painel, aplicar,
+  painel, aplicar, invalidar: (gid) => cacheTags.delete(gid),
   rotas: {
     nova: {
       run: (ctx) => ctx.atualizar(kit.msg(kit.painel('tags', [

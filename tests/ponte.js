@@ -95,6 +95,56 @@ const recusa = async (p, codigo) => { try { await p; } catch (e) { assert.strict
   assert.strictEqual((await cfgRepo.obter(GID)).boletim_ativo, true);
   ok('premium: chave ativa uma vez só e libera o boletim (que exige canal)');
 
+  // --- tabelas próprias dos módulos (Premium já ativo) ---
+  const r2 = await OPS.salvar(client, { guild: GID, usuario: ADMIN, patch: { 'expurgo.ativo': true, 'expurgo.dias_sem_ponto': '15', 'expurgo.canal_log_id': '400000000000000002', 'sugestoes.descricao': ' Mande ideias ', farm_reset_hora: 6, painel_banner: 'https://cdn.exemplo.com/b.png' } });
+  assert.deepStrictEqual(r2.valores, { 'expurgo.ativo': true, 'expurgo.dias_sem_ponto': 15, 'expurgo.canal_log_id': '400000000000000002', 'sugestoes.descricao': 'Mande ideias', farm_reset_hora: 6, painel_banner: 'https://cdn.exemplo.com/b.png' });
+  const ex = await db.one('SELECT * FROM config_expurgo WHERE guild_id = $1', [GID]);
+  assert.strictEqual(ex.ativo, true); assert.strictEqual(ex.dias_sem_ponto, 15);
+  await recusa(OPS.salvar(client, { guild: GID, usuario: ADMIN, patch: { 'expurgo.dias_sem_ponto': 999 } }), 'invalido');
+  await recusa(OPS.salvar(client, { guild: GID, usuario: ADMIN, patch: { painel_banner: 'http://inseguro.com/x.png' } }), 'invalido');
+  await recusa(OPS.salvar(client, { guild: GID, usuario: ADMIN, patch: { 'promocao.ativo': true } }), 'invalido');
+  await recusa(OPS.salvar(client, { guild: GID, usuario: ADMIN, patch: { 'expurgo.guild_id': '1' } }), 'invalido');
+  const c2 = await OPS.config(client, { guild: GID, usuario: ADMIN });
+  assert.strictEqual(c2.secoes.find((s) => s.id === 'expurgo').campos.find((f) => f.chave === 'expurgo.dias_sem_ponto').valor, 15);
+  ok('salvar: tabelas próprias (expurgo, sugestões), números, links https e trava da promoção sem canal');
+
+  // --- listas ---
+  await OPS.listaSalvar(client, { guild: GID, usuario: ADMIN, nome: 'metas', item: { item_nome: 'Pó de ferro', meta_quantidade: 500 } });
+  await OPS.listaSalvar(client, { guild: GID, usuario: ADMIN, nome: 'tags', item: { cargo_id: '500000000000000001', tag: '[REC]' } });
+  await OPS.listaSalvar(client, { guild: GID, usuario: ADMIN, nome: 'respostas', item: { palavra_chave: 'ip', resposta: 'connect 1.2.3.4' } });
+  const reg = await OPS.listaSalvar(client, { guild: GID, usuario: ADMIN, nome: 'tags', item: { cargo_id: '500000000000000001', tag: 'LDR' } });
+  assert.deepStrictEqual(reg.itens.map((i) => i.tag), ['[LDR]']);
+  await recusa(OPS.listaSalvar(client, { guild: GID, usuario: ADMIN, nome: 'tags', item: { cargo_id: '500000000000000002', tag: 'X' } }), 'invalido');
+  await recusa(OPS.listaSalvar(client, { guild: GID, usuario: ADMIN, nome: 'metas', item: { item_nome: 'x', meta_quantidade: 0 } }), 'invalido');
+  await recusa(OPS.listaSalvar(client, { guild: GID, usuario: COMUM, nome: 'metas', item: { item_nome: 'x', meta_quantidade: 1 } }), 'sem_permissao');
+  await recusa(OPS.lista(client, { guild: GID, usuario: ADMIN, nome: 'server_config' }), 'invalido');
+  const metas = (await OPS.lista(client, { guild: GID, usuario: ADMIN, nome: 'metas' })).itens;
+  const semMeta = await OPS.listaSalvar(client, { guild: GID, usuario: ADMIN, nome: 'metas', removerId: metas[0].id });
+  assert.strictEqual(semMeta.itens.length, 0);
+  ok('listas: criar, substituir, remover e recusar item inválido');
+
+  // --- pulso (números ao vivo + feed) ---
+  await db.query("INSERT INTO bate_ponto (guild_id, user_id, entrada) VALUES ($1, $2, NOW() - INTERVAL '2 hours')", [GID, ADMIN]);
+  await db.query("INSERT INTO recrutamento (guild_id, user_id, passaporte, experiencia, nome_rp) VALUES ($1, $2, '123', 'nenhuma', 'Zé')", [GID, COMUM]);
+  const pu = await OPS.pulso(client, { guild: GID, usuario: ADMIN });
+  assert.strictEqual(pu.servico.length, 1); assert.strictEqual(pu.fichas, 1); assert.strictEqual(pu.horas.length, 14);
+  assert.ok(pu.feed.some((f) => f.t === 'ficha') && pu.feed.some((f) => f.t === 'ponto_in') && pu.feed.some((f) => f.t === 'acao'));
+  await recusa(OPS.pulso(client, { guild: GID, usuario: COMUM }), 'sem_permissao');
+  ok('pulso: em serviço, fichas, série de 14 dias e fluxo de acontecimentos');
+
+  // --- publicar ---
+  await recusa(OPS.publicar(client, { guild: GID, usuario: ADMIN, modulo: 'tribunal', canal: '400000000000000001' }), 'invalido');
+  await recusa(OPS.publicar(client, { guild: GID, usuario: ADMIN, modulo: 'ponto', canal: '400000000000000003' }), 'invalido');
+  const pontoMod = require('../src/modules/ponto');
+  const original = pontoMod.publicarEm;
+  pontoMod.publicarEm = async (g, canalId) => { await cfgRepo.salvar(g.id, { ponto_msg_canal_id: canalId, ponto_msg_id: '600000000000000001' }); return { id: '600000000000000001', channelId: canalId }; };
+  const pub = await OPS.publicar(client, { guild: GID, usuario: ADMIN, modulo: 'ponto', canal: '400000000000000001' });
+  pontoMod.publicarEm = original;
+  assert.match(pub.url, /\/400000000000000001\/600000000000000001$/);
+  const c3 = await OPS.config(client, { guild: GID, usuario: ADMIN });
+  assert.strictEqual(c3.secoes.find((s) => s.id === 'ponto').publicado.msg, '600000000000000001');
+  ok('publicar: recusa módulo sem painel e canal sem permissão; publica e a Mesa vê o painel');
+
   // --- ponta a ponta com o site local ---
   if (SITE) {
     assert.ok(process.env.PONTE_SECRET && process.env.SESSION_SECRET, 'defina PONTE_SECRET e SESSION_SECRET iguais aos do .dev.vars');
@@ -114,7 +164,7 @@ const recusa = async (p, codigo) => { try { await p; } catch (e) { assert.strict
 
     const pag = await fetch(`${SITE}/painel/${GID}`, { headers: { cookie } });
     const html = await pag.text();
-    assert.strictEqual(pag.status, 200); assert.match(html, /Facção Teste/); assert.match(html, /Os Crias/); assert.match(html, /# fichas/);
+    assert.strictEqual(pag.status, 200); assert.match(html, /Facção Teste/); assert.match(html, /Os Crias/); assert.match(html, /fichas/);
     ok('e2e: a Mesa carrega a configuração real pelo bot');
 
     const post = await fetch(`${SITE}/api/servidor/${GID}`, { method: 'POST', headers: { cookie, 'content-type': 'application/json', origin: SITE }, body: JSON.stringify({ patch: { nome_faccao: 'Gravado pelo Site' } }) });
@@ -123,7 +173,16 @@ const recusa = async (p, codigo) => { try { await p; } catch (e) { assert.strict
     assert.strictEqual((await cfgRepo.obter(GID)).nome_faccao, 'Gravado pelo Site');
     ok('e2e: gravar no site muda o banco na hora');
 
-    const neg = await fetch(`${SITE}/api/servidor/${GID}`, { method: 'POST', headers: { cookie: cookie.replace(/.$/, 'x'), 'content-type': 'application/json', origin: SITE }, body: JSON.stringify({ patch: { nome_faccao: 'hack' } }) });
+    const h = { cookie, 'content-type': 'application/json', origin: SITE };
+    const pul = await (await fetch(`${SITE}/api/servidor/${GID}/pulso`, { headers: { cookie } })).json();
+    assert.ok(pul.ok && pul.horas.length === 14 && Array.isArray(pul.feed), JSON.stringify(pul).slice(0, 200));
+    const li = await (await fetch(`${SITE}/api/servidor/${GID}/lista`, { method: 'POST', headers: h, body: JSON.stringify({ nome: 'metas', item: { item_nome: 'Cobre', meta_quantidade: 300 } }) })).json();
+    assert.ok(li.ok && li.itens.some((i) => i.item_nome === 'Cobre'), JSON.stringify(li));
+    const pubNeg = await fetch(`${SITE}/api/servidor/${GID}/publicar`, { method: 'POST', headers: h, body: JSON.stringify({ modulo: 'tribunal', canal: '400000000000000001' }) });
+    assert.strictEqual(pubNeg.status, 400);
+    ok('e2e: telemetria ao vivo, listas e publicar passam pelo site');
+
+    const neg = await fetch(`${SITE}/api/servidor/${GID}`, { method: 'POST', headers: { cookie: cookie.slice(0, -10) + (cookie.at(-10) === 'A' ? 'B' : 'A') + cookie.slice(-9), 'content-type': 'application/json', origin: SITE }, body: JSON.stringify({ patch: { nome_faccao: 'hack' } }) });
     assert.strictEqual(neg.status, 401);
     const outro = (await fetch(`${SITE}/painel/${GID}`, { redirect: 'manual' })).status;
     assert.strictEqual(outro, 302);

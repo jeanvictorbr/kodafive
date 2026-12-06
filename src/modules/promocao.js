@@ -476,7 +476,7 @@ const vip = (run, extra = {}) => ({ vip: true, ...extra, run });
 
 module.exports = {
   nome: 'promocao',
-  painel, verificar, progresso, progressoDados, oQueFalta, avaliar, cardSugestao, cardAnuncio, cardParabens, linhasAvaliacao, LIMITES,
+  painel, verificar, progresso, progressoDados, oQueFalta, avaliar, cardSugestao, cardAnuncio, cardParabens, linhasAvaliacao, LIMITES, esquecerEscada, CONDUTA,
   rotas: {
     // ---- painel (administração, Premium)
     aba: vip(async (ctx, [aba]) => ctx.atualizar(await painel(ctx, aba))),

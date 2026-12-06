@@ -201,7 +201,7 @@ async function publicarEm(guild, canalId) {
 
 module.exports = {
   nome: 'farm',
-  painel, vitrine, progressoCiclo, topCiclo, reiniciar, publicarEm,
+  painel, vitrine, progressoCiclo, topCiclo, reiniciar, publicarEm, atualizarVitrine,
   legado: [
     [/^btn_abrir_modal_entrega$/, 'farm:entregar'],
     [/^btn_ver_progresso_farm$/, 'farm:meu'],

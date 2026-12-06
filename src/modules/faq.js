@@ -51,7 +51,7 @@ async function painel(ctx) {
 
 module.exports = {
   nome: 'faq',
-  painel,
+  painel, LIMITE, invalidar: (gid) => cache.delete(gid),
   rotas: {
     nova: {
       vip: true, abreModal: true,

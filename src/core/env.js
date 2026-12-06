@@ -14,6 +14,9 @@ const env = {
   testGuildId: process.env.TEST_GUILD_ID || '',
   assetBase: (process.env.ASSET_BASE_URL || 'https://raw.githubusercontent.com/jeanvictorbr/kodafive/main/assets').replace(/\/$/, ''),
   logLevel: process.env.LOG_LEVEL || 'info',
+  // Ponte com o site (o bot conecta para fora; ver src/core/ponte.js)
+  ponteUrl: process.env.PONTE_URL || '',
+  ponteSecret: process.env.PONTE_SECRET || '',
   version: require('../../package.json').version,
 };
 

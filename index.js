@@ -6,6 +6,7 @@ const db = require('./src/core/db');
 const router = require('./src/core/router');
 const scheduler = require('./src/core/scheduler');
 const eventos = require('./src/events');
+const ponte = require('./src/core/ponte');
 
 const L = log('kodafive');
 
@@ -62,12 +63,13 @@ async function main() {
   client.once(Events.ClientReady, async () => {
     L.info(`online como ${client.user.tag} em ${client.guilds.cache.size} servidores (v${env.version})`);
     scheduler.iniciar(client);
+    ponte.iniciar(client);
     webhook({ title: 'KodaFive online', description: `v${env.version} • ${client.guilds.cache.size} servidores`, color: 0x10B981 });
   });
 
   process.on('unhandledRejection', (e) => L.error('promessa sem tratamento', e?.stack || e));
   process.on('uncaughtException', (e) => L.error('exceção sem tratamento', e?.stack || e));
-  const sair = async () => { L.info('desligando…'); await client.destroy().catch(() => {}); await db.fechar().catch(() => {}); process.exit(0); };
+  const sair = async () => { L.info('desligando…'); ponte.parar(); await client.destroy().catch(() => {}); await db.fechar().catch(() => {}); process.exit(0); };
   process.on('SIGINT', sair); process.on('SIGTERM', sair);
 
   await client.login(env.token);

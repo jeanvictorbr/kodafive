@@ -127,6 +127,7 @@ module.exports = {
   nome: 'vip',
   oferta,
   painel,
+  resgatar,
   BENEFICIOS,
   rotas: {
     painel: { perm: 'admin', run: async (ctx) => ctx.atualizar(await painel(ctx)) },

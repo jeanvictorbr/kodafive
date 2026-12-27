@@ -69,7 +69,7 @@ async function tela(indice = 0, origem = '') {
 
 module.exports = {
   nome: 'novidades',
-  tela, atual, contagem,
+  tela, atual, contagem, emTexto,
   comandos: [{
     perm: 'publico',
     adiar: 'reply', // a primeira imagem de cada versão é desenhada na hora

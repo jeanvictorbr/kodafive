@@ -20,10 +20,33 @@ function convite(client) {
   return linkConvite(env.appId || client?.application?.id || APP_ID_PADRAO);
 }
 
-const tipoValido = (t) => (t === 'volta' ? 'volta' : 'card');
+const NOMES = { card: 'card "adicione grátis"', volta: 'anúncio da volta (marca @everyone ao enviar)', novidades: 'novidades da versão atual' };
+const tipoValido = (t) => (Object.hasOwn(NOMES, t) ? t : 'card');
+
+// Anúncio da atualização: a versão mais nova de src/data/novidades.js, em imagem e em texto. Não marca ninguém.
+async function cardNovidades(client) {
+  const novidades = require('./novidades');
+  const todas = require('../data/novidades');
+  const v = todas[0];
+  const png = await require('../ui/novidadesImg').gerar(v, { pagina: 1, total: todas.length, atual: true })
+    .catch((e) => { L.warn('imagem das novidades falhou', e.message); return null; });
+  const msg = kit.msg(kit.painel('novidades', [
+    png ? kit.galeria('attachment://novidades.jpg') : null,
+    kit.texto(novidades.emTexto(v)),
+    kit.sep(),
+    kit.linha(
+      kit.botao({ url: convite(client), rotulo: 'Adicionar o KodaFive', emoji: { name: '➕' } }),
+      kit.botao({ url: T.MARCA.site, rotulo: 'Reportar um problema', emoji: { name: '💬' } }),
+    ),
+    kit.texto(`-# ${T.MARCA.assinatura} • use /novidades para ver todas as atualizações`),
+  ]));
+  if (png) msg.files = [{ attachment: png, name: 'novidades.jpg' }];
+  return msg;
+}
 
 // A mensagem pública. tipo 'card' = "adicione grátis"; 'volta' = anúncio da volta (marca @everyone).
 async function card(client, tipo = 'card') {
+  if (tipo === 'novidades') return cardNovidades(client);
   const arte = await fs.promises.readFile(ARTE).catch(() => null);
   const e = (n) => T.e(n);
   const comunidade = env.comunidadeUrl;
@@ -91,14 +114,15 @@ async function painel(ctx, resultado, tipo = 'card') {
   const status = resultado ? kit.texto(resultado.ok
     ? `✅ Enviado em <#${resultado.canal}>.`
     : `⛔ Não consegui enviar em <#${resultado.canal}>: confira se o bot vê o canal, pode enviar mensagens, anexar arquivos${tipo === 'volta' ? ' e mencionar @everyone' : ''}.`) : null;
-  const titulo = tipo === 'volta' ? 'anúncio da volta (marca @everyone ao enviar)' : 'card "adicione grátis"';
+  const titulo = NOMES[tipo];
   const controles = kit.painel('dev', [
     kit.texto(`## 📣 Divulgação • ${titulo}\nÉ assim que chega no canal (prévia acima, o botão já funciona; aqui ninguém é marcado).\n-# Link: ${convite(ctx.client)}`),
     status,
     kit.linha(kit.menuCanal({ id: `divulgar:canal:${tipo}`, placeholder: 'Enviar em outro canal…' })),
     kit.linha(
       kit.botao({ id: `divulgar:aqui:${tipo}`, rotulo: 'Enviar neste canal', estilo: 'primario', emoji: { name: '📣' } }),
-      kit.botao({ id: `divulgar:inicio:${tipo === 'volta' ? 'card' : 'volta'}`, rotulo: tipo === 'volta' ? 'Ver o card' : 'Ver o anúncio da volta', emoji: { name: '🔁' } }),
+      ...[['card', 'Ver o card'], ['volta', 'Ver o anúncio da volta'], ['novidades', 'Ver as novidades']].filter(([t]) => t !== tipo)
+        .map(([t, rotulo]) => kit.botao({ id: `divulgar:inicio:${t}`, rotulo, emoji: { name: '🔁' } })),
       kit.botao({ id: 'dev:inicio', rotulo: 'Voltar ao painel', emoji: 'voltar' }),
     ),
   ]);
@@ -119,10 +143,11 @@ module.exports = {
   card, convite,
   comandos: [{
     perm: 'dev',
-    dados: new SlashCommandBuilder().setName('divulgar').setDescription('Divulgação do KodaFive: prévia e envio do card ou do anúncio da volta.')
+    dados: new SlashCommandBuilder().setName('divulgar').setDescription('Divulgação do KodaFive: prévia e envio do card, das novidades ou do anúncio da volta.')
       .setContexts(InteractionContextType.Guild)
       .addStringOption(o => o.setName('tipo').setDescription('Qual mensagem').addChoices(
         { name: 'Card "adicione grátis"', value: 'card' },
+        { name: 'Novidades da versão atual', value: 'novidades' },
         { name: 'Anúncio da volta (@everyone)', value: 'volta' })),
     run: async (ctx) => ctx.responder(await painel(ctx, null, tipoValido(ctx.i.options?.getString?.('tipo')))),
   }],

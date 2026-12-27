@@ -723,6 +723,13 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   assert(jsonVolta.includes('permissions=') && !jsonVolta.includes('permissions=8&'), 'convite ainda pede Administrador');
   i = await clicar('/ajuda por membro comum', { tipo: 'comando', comando: 'ajuda', uid: 'u2' });
   assert(texto(i).includes('/kodafive') && !texto(i).includes('Acesso restrito'), '/ajuda fechada ou sem comandos');
+  // novidades: publica a versão atual no canal escolhido, com imagem e sem marcar ninguém
+  i = await clicar('divulgar: prévia das novidades', { tipo: 'botao', id: 'divulgar:inicio:novidades', msg: {} });
+  assert(texto(i).includes('divulgar:canal:novidades'), 'prévia das novidades sem escolha de canal');
+  await clicar('divulgar: enviar novidades', { tipo: 'menu', id: 'divulgar:canal:novidades', valores: ['c-atualizacoes'], msg: {} });
+  const anuncio = enviados.filter(e => e.id === 'c-atualizacoes');
+  assert(anuncio.length === 1 && anuncio[0].p.files?.[0]?.name === 'novidades.jpg' && JSON.stringify(anuncio[0].p).includes(`v${require('../package.json').version}`), 'novidades não publicadas');
+  assert(!anuncio[0].p.allowed_mentions?.parse?.length && !JSON.stringify(anuncio[0].p.components).includes('@everyone'), 'novidades não podem marcar ninguém');
   console.log('✔ divulgação');
 
   // Novidades (changelog público em imagem)

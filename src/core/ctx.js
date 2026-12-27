@@ -4,6 +4,7 @@ const cfgRepo = require('../repo/config');
 const { log } = require('./log');
 const { personalizar } = require('../ui/marca');
 const permbot = require('./permbot');
+const recusas = require('./recusas');
 
 const L = log('ctx');
 const LIMITE_DEFER = 1800; // ms: o Discord dá 3 s; adiamos antes disso se o handler ainda não respondeu
@@ -43,6 +44,10 @@ class Ctx {
   async adiar(modo) { if (modo) this._modo = modo; clearTimeout(this._timer); this._adiar(); await this._defer; }
   fim() { clearTimeout(this._timer); }
 
+  // A ação já foi concluída: se a confirmação não chegar à pessoa, repetir o pedido mostra este texto em vez de
+  // fazer tudo de novo (vale nas rotas com `unico`).
+  feito(texto) { this._feito = texto; }
+
   cfg() { return cfgRepo.obter(this.gid); }
 
   // Antes de publicar num canal: texto explicando o que falta ao bot ali (ou null se está tudo certo / não dá para saber)
@@ -57,7 +62,17 @@ class Ctx {
     payload = await personalizar(this.guild, payload);
     clearTimeout(this._timer); await this._defer;
     const p = { ...trocaDeAnexos(payload), ...payload, flags: kit.FLAG_V2 };
-    if (this.i.deferred || this.i.replied) return this.i.editReply(p);
+    if (this.i.deferred || this.i.replied) {
+      try { return await recusas.insistir(this, () => this.i.editReply(p)); } catch (e) {
+        // painel público: o bot edita a mensagem com a própria permissão, sem depender do token do clique
+        const m = this._modo === 'update' ? this.i.message : null;
+        if (!recusas.ehRecusa(e) || !m?.edit || m.flags?.has?.(kit.FLAG_EFEMERO)) throw e;
+        const r = await m.edit(p).catch(() => null);
+        if (!r) throw e;
+        recusas.registrar(this.i, 'editadas');
+        return r;
+      }
+    }
     if (this._modo === 'update' && (this.i.update)) return this.i.update(p);
     return this.i.reply({ ...payload });
   }
@@ -68,8 +83,8 @@ class Ctx {
     clearTimeout(this._timer); await this._defer;
     const efemero = { ...payload, flags: (payload.flags ?? kit.FLAG_V2) | kit.FLAG_EFEMERO };
     if (!this.i.deferred && !this.i.replied) return this.i.reply(efemero);
-    if (this.i.deferred && !this.i.replied && this._modo === 'reply') return this.i.editReply({ ...payload, flags: kit.FLAG_V2 });
-    return this.i.followUp(efemero);
+    if (this.i.deferred && !this.i.replied && this._modo === 'reply') return recusas.insistir(this, () => this.i.editReply({ ...payload, flags: kit.FLAG_V2 }));
+    return recusas.insistir(this, () => this.i.followUp(efemero));
   }
 
   async modal(m) {

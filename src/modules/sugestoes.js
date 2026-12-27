@@ -94,12 +94,14 @@ module.exports = {
     },
     enviar: {
       perm: 'publico', vip: true, modo: 'reply',
+      unico: (ctx) => `${ctx.campo('titulo')}:${ctx.campo('desc')}`,
       run: async (ctx) => {
         const c = await conf(ctx.gid);
         if (!c.canal_analise_id) return ctx.erro('As sugestões ainda não foram configuradas pela administração.');
         const s = await db.one('INSERT INTO sugestoes (guild_id, user_id, titulo, descricao) VALUES ($1,$2,$3,$4) RETURNING *', [ctx.gid, ctx.uid, ctx.campo('titulo'), ctx.campo('desc')]);
         const m = await dc.enviar(ctx.client, c.canal_analise_id, card(s, ctx.i.user));
         if (!m) { await db.query('DELETE FROM sugestoes WHERE id = $1', [s.id]); return ctx.erro('Não consegui entregar a sugestão. Avise a administração.'); }
+        ctx.feito(`Sugestão #${s.id} enviada para a liderança. Você recebe a decisão por DM.`);
         const th = await m.startThread({ name: `Sugestão #${s.id} • ${s.titulo}`.slice(0, 95), autoArchiveDuration: 1440 }).catch(() => null);
         await db.query('UPDATE sugestoes SET mensagem_analise_id = $2, thread_id = $3 WHERE id = $1', [s.id, m.id, th?.id || null]);
         return ctx.ok('Sugestão enviada para a liderança. Você recebe a decisão por DM.', { titulo: `Sugestão #${s.id}` });
@@ -157,11 +159,13 @@ module.exports = {
       ]))),
     },
     publicar_ok: {
+      unico: (ctx) => ctx.valores[0],
       vip: true,
       run: async (ctx) => {
         const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
         const m = await publicarEm(ctx.guild, ctx.valores[0]);
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira as permissões do bot.');
+        ctx.feito(`Caixa de sugestões publicada em <#${m.channelId}>.`);
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Caixa de sugestões publicada em <#${m.channelId}>.`);
       },

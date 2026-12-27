@@ -221,6 +221,7 @@ module.exports = {
     },
     enviar: {
       perm: 'publico', modo: 'reply',
+      unico: (ctx) => `${ctx.lista('meta')[0]}:${ctx.campo('qtd').replace(/\D/g, '')}`,
       run: async (ctx) => {
         const cfg = await ctx.cfg();
         const metaId = +ctx.lista('meta')[0];
@@ -237,6 +238,7 @@ module.exports = {
         const totalAntes = (await progressoCiclo(ctx.gid, cfg)).find(m => m.id === metaId)?.total || 0;
         const e = await db.one("INSERT INTO entregas_farm (guild_id, user_id, meta_id, quantidade, comprovante_url, status) VALUES ($1,$2,$3,$4,$5,'validado') RETURNING id",
           [ctx.gid, ctx.uid, metaId, qtd, arq?.url || null]);
+        ctx.feito(`Entrega #${e.id} registrada: **${kit.num(qtd)}x ${meta.item_nome}**.`);
         const ganho = await xp.somar(ctx.gid, ctx.uid, Math.min(25, 3 + Math.floor(qtd / 50)));
 
         const individual = (cfg.farm_modo || 'individual') === 'individual';
@@ -398,11 +400,13 @@ module.exports = {
       ]))),
     },
     publicar_ok: {
+      unico: (ctx) => ctx.valores[0],
       run: async (ctx) => {
         await ctx.adiar();
         const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
         const m = await publicarEm(ctx.guild, ctx.valores[0]);
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira se o bot tem as permissões **Ver canal**, **Enviar mensagens** e **Anexar arquivos** nele.');
+        ctx.feito(`Vitrine publicada em <#${m.channelId}>.`);
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Vitrine publicada em <#${m.channelId}>.`);
       },

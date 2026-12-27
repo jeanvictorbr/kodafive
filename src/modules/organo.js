@@ -96,12 +96,14 @@ module.exports = {
       ]))),
     },
     publicar_ok: {
+      unico: (ctx) => ctx.valores[0],
       vip: true,
       run: async (ctx) => {
         await ctx.adiar('update');
         const falta = ctx.faltaNoCanal(ctx.valores[0]); if (falta) return ctx.erro(falta, { titulo: 'O bot não consegue publicar aí' });
         const m = await publicarEm(ctx.guild, ctx.valores[0]);
         if (!m) return ctx.erro('Não consegui publicar nesse canal. Confira as permissões do bot.');
+        ctx.feito(`Organograma publicado em <#${m.channelId}>.`);
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Organograma publicado em <#${m.channelId}>.`);
       },

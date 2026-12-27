@@ -262,10 +262,12 @@ module.exports = {
       ]))),
     },
     publicar_ok: {
+      unico: (ctx) => ctx.valores[0],
       run: async (ctx) => {
         await ctx.adiar('update'); // a imagem ao vivo pode levar alguns segundos
         const m = await publicarEm(ctx.guild, ctx.valores[0]);
         if (!m) return ctx.erro('Não consegui publicar nesse canal. O KodaFive precisa de **Ver canal**, **Enviar mensagens** e **Anexar arquivos** nele.');
+        ctx.feito(`Bate-ponto publicado em <#${m.channelId}>.`);
         await ctx.atualizar(await painel(ctx));
         return ctx.ok(`Bate-ponto publicado em <#${m.channelId}>.`);
       },

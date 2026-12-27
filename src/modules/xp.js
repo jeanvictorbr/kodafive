@@ -209,14 +209,17 @@ module.exports = {
       },
     },
     publicar: {
+      unico: (ctx) => ctx.i.channelId,
       adiar: 'reply', // consulta + envio no canal passam de 2 s às vezes
       run: async (ctx) => {
         const top = await db.rows('SELECT user_id, xp, nivel FROM membros WHERE guild_id = $1 ORDER BY xp DESC LIMIT 10', [ctx.gid]);
-        await ctx.i.channel.send(kit.msg(kit.painel('xp', [
+        const postado = await ctx.i.channel.send(kit.msg(kit.painel('xp', [
           kit.galeria(T.banner('xp')),
           kit.texto(`# ${T.e('ranking')} Ranking de patentes\n${top.map((t, i) => `${kit.medalha(i)} <@${t.user_id}> • **${xp.patente(t.nivel)}** • nível ${t.nivel}`).join('\n') || '-# Sem dados.'}`),
           kit.rodape('use /perfil para ver a sua carteira'),
         ]))).catch(() => null);
+        if (!postado) return ctx.erro('Não consegui postar o ranking neste canal. Confira as permissões do bot.');
+        ctx.feito('Ranking postado neste canal.');
         return ctx.ok('Ranking postado neste canal.');
       },
     },

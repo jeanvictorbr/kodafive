@@ -11,6 +11,17 @@
 
 module.exports = [
   {
+    versao: '2.1.1',
+    data: '2026-12-27',
+    titulo: 'Confirmações mais confiáveis',
+    resumo: 'Quando o Discord falha na hora da resposta, o KodaFive tenta de novo e não repete o que já foi feito.',
+    itens: [
+      { tipo: 'correcao', modulo: 'farm', texto: 'Entrega de farm não é registrada em dobro quando a confirmação não aparece e você envia de novo.' },
+      { tipo: 'correcao', modulo: 'rh', texto: 'Publicar um painel de novo depois de uma falha do Discord não deixa dois painéis no canal.' },
+      { tipo: 'melhoria', texto: 'Se o Discord recusar uma resposta, o bot tenta outras vezes antes de desistir.' },
+    ],
+  },
+  {
     versao: '2.1.0',
     data: '2026-12-05',
     titulo: 'Novidades e mais estabilidade',

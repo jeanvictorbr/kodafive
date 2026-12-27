@@ -65,10 +65,17 @@ const client = {
 for (const m of membros.values()) m.guild = guild, m.client = client;
 guild.client = client; // como no discord.js
 
-function interacao({ tipo, id, valores = [], campos = {}, comando, uid = 'u1', alvo, msg, dm = false }) {
+function interacao({ tipo, id, valores = [], campos = {}, comando, uid = 'u1', alvo, msg, dm = false, recusar = 0 }) {
   const m = membros.get(uid);
   const resp = [];
+  // o Discord recusa as próximas `recusar` respostas (erro 50027), como em produção
+  const porToken = (tipo) => async (p) => {
+    i.tentativas++;
+    if (recusar-- > 0) throw Object.assign(new Error('Invalid Webhook Token'), { code: 50027 });
+    resp.push([tipo, p]);
+  };
   const i = {
+    tentativas: 0, createdTimestamp: Date.now(),
     client, guild: dm ? null : guild, guildId: dm ? null : 'g1', channelId: 'c-atual', user: m.user, member: dm ? null : m, customId: id, commandName: comando, values: valores,
     replied: false, deferred: false, resp,
     isRepliable: () => true, isAutocomplete: () => false,
@@ -76,8 +83,8 @@ function interacao({ tipo, id, valores = [], campos = {}, comando, uid = 'u1', a
     isMessageComponent: () => tipo === 'botao' || tipo === 'menu', isModalSubmit: () => tipo === 'modal', isFromMessage: () => !!msg,
     reply: async (p) => { i.replied = true; resp.push(['reply', p]); },
     update: async (p) => { i.replied = true; resp.push(['update', p]); },
-    editReply: async (p) => { resp.push(['editReply', p]); },
-    followUp: async (p) => { resp.push(['followUp', p]); },
+    editReply: porToken('editReply'),
+    followUp: porToken('followUp'),
     deferReply: async () => { i.deferred = true; },
     deferUpdate: async () => { i.deferred = true; },
     showModal: async (md) => { i.replied = true; resp.push(['modal', md]); },
@@ -745,6 +752,43 @@ const comandoJSON = () => [...router.comandos.values()].map(c => c.dados.toJSON(
   i = await clicar('Central com botão de novidades', { tipo: 'comando', comando: 'kodafive' });
   assert(texto(i).includes('novidades:ver:0:qg'), 'Central sem botão de Novidades');
   console.log('✔ novidades');
+  // Discord recusando a resposta (50027): tenta de novo, não repete a ação e resume no log
+  const recusas = require('../src/core/recusas');
+  recusas.ESPERAS.splice(0, 3, 1, 1, 1);
+  const recusada = async (opts) => { passos++; const x = interacao(opts); await router.tratar(x); return x; };
+  const errosAntes = router.stats.erros;
+  const metaR = await db.one("INSERT INTO meta_farm_config (guild_id, item_nome, meta_quantidade) VALUES ('g1', 'Item Recusa', 50) RETURNING id");
+  const envio = { tipo: 'modal', id: 'farm:enviar', uid: 'u3', campos: { meta: [String(metaR.id)], qtd: '7', print } };
+  const entregas = async () => (await db.one('SELECT COUNT(*)::int AS n FROM entregas_farm WHERE meta_id = $1', [metaR.id])).n;
+  i = await recusada({ ...envio, recusar: 2 });
+  assert(i.tentativas === 3 && texto(i).includes('Entrega registrada') && await entregas() === 1, 'nova tentativa não resolveu a recusa');
+  i = await recusada({ ...envio, recusar: 99 });
+  assert(i.tentativas === 4 && !i.resp.length && await entregas() === 2, `recusa total: ${i.tentativas} tentativas`);
+  i = await recusada(envio);
+  assert(texto(i).includes('Já estava feito') && await entregas() === 2, 'entrega repetida depois da recusa');
+  await recusada(envio);
+  assert(await entregas() === 3, 'terceiro envio (de propósito) deveria registrar');
+  await Promise.all([recusada({ ...envio, campos: { ...envio.campos, qtd: '8' } }), recusada({ ...envio, campos: { ...envio.campos, qtd: '8' } })]);
+  assert(await entregas() === 4, 'dois envios iguais ao mesmo tempo registraram em dobro');
+  const naPub = () => enviados.filter(e => e.id === 'c-recusa').length;
+  const publicarRh = { tipo: 'menu', id: 'rh:publicar_ok', valores: ['c-recusa'], msg: {} };
+  await recusada({ ...publicarRh, recusar: 99 });
+  i = await recusada(publicarRh);
+  assert(naPub() === 1 && texto(i).includes('Painel publicado'), `painel duplicado depois da recusa: ${naPub()}`);
+  i = interacao({ ...envio, campos: { ...envio.campos, qtd: '9' }, recusar: 99 }); i.createdTimestamp = Date.now() - 16 * 60_000;
+  await router.tratar(i);
+  assert.equal(i.tentativas, 1, 'token vencido (16 min) não deveria insistir');
+  const f9 = await db.one("INSERT INTO recrutamento (guild_id, user_id, passaporte, experiencia, nome_rp, status, respostas) VALUES ('g1','u2','77','x','Recusado','pendente','{}') RETURNING id");
+  let editada = null;
+  i = interacao({ tipo: 'botao', id: `rh:aprovar:${f9.id}`, msg: { edit: async (p) => (editada = p) }, recusar: 99 }); i.deferred = true;
+  await router.tratar(i);
+  assert(JSON.stringify(editada).includes('Aprovado por'), 'ficha não foi editada direto na mensagem');
+  assert.equal(router.stats.erros, errosAntes, 'recusa do Discord virou erro do bot');
+  const res = recusas.resumo([{ rota: 'rh:aprovar:1', gid: 'g1', ms: 2100, resultado: 'perdidas' }, { rota: 'rh:aprovar:2', gid: 'g2', ms: 3400, resultado: 'resolvidas' }]);
+  assert(res.title.startsWith('2 respostas') && res.description.includes('`rh:aprovar` ×2') && res.description.includes('2,1 s a 3,4 s'), res.description);
+  assert(recusas.enviarResumo() >= 5 && recusas.enviarResumo() === 0, 'resumo não juntou as recusas');
+  await clicar('dev:sistema com recusas', { tipo: 'botao', id: 'dev:sistema', msg: {} });
+  console.log('✔ respostas recusadas pelo Discord');
   await clicar('/kodafive final', { tipo: 'comando', comando: 'kodafive' });
   await clicar('painel desatualizado', { tipo: 'botao', id: 'btn_que_nao_existe', msg: {} });
 

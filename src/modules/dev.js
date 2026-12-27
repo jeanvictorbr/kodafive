@@ -354,6 +354,7 @@ async function sistema(ctx) {
     (SELECT COUNT(*)::int FROM auditoria) AS auditoria, (SELECT COUNT(*)::int FROM uso_modulos) AS uso`);
   const mem = process.memoryUsage();
   const st = router.stats;
+  const recusas = require('../core/recusas').totais;
   const img = paineis.estado();
   const media = st.interacoes ? Math.round(st.msTotal / st.interacoes) : 0;
   const t = await topoVivo(null, 'dev', {
@@ -377,6 +378,7 @@ async function sistema(ctx) {
       '### ⚙️ Desempenho',
       `🧠 RAM ${Math.round(mem.rss / 1048576)} MB (heap ${Math.round(mem.heapUsed / 1048576)}/${Math.round(mem.heapTotal / 1048576)} MB) • 🗄️ banco ${msBanco} ms`,
       `⚡ **${kit.num(st.interacoes)}** interações • média ${media} ms • 🐢 ${st.lentas} lentas (+2,5 s)`,
+      `🔁 Recusadas pelo Discord: ${recusas.resolvidas} resolvidas na nova tentativa • ${recusas.editadas} editadas direto • ${recusas.perdidas} sem confirmação`,
       `🖼️ Imagens: ${kit.num(img.feitos)} feitas • ${img.ativos} desenhando • ${img.naFila} na fila • ${img.recusados} recusadas • ${img.falhas} falhas`,
       `📦 Registros: ${kit.num(tabelas.ponto)} pontos • ${kit.num(tabelas.farm)} entregas • ${kit.num(tabelas.auditoria)} auditorias • ${kit.num(tabelas.uso)} linhas de uso`,
     ].join('\n')),

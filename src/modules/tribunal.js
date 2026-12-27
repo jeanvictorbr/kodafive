@@ -80,6 +80,7 @@ async function aplicar(ctx, tipo, uid) {
   const c = await db.one(`INSERT INTO conduta (guild_id, user_id, tipo, motivo, valor, duracao_horas, aplicado_por, ativa, expira_em)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8, CASE WHEN $6 > 0 THEN NOW() + make_interval(hours => $6) END) RETURNING *`,
   [ctx.gid, uid, tipo, motivo, valor, horas, ctx.uid, tipo === 'suspensao']);
+  ctx.feito(`**${TIPOS[tipo].nome} #${c.id}** registrada para <@${uid}>.`);
 
   if (tipo === 'expulsao') {
     const acao = ACOES_EXPULSAO[ctx.escolha('acao')] ? ctx.escolha('acao') : 'cargos';
@@ -275,7 +276,11 @@ module.exports = {
     },
     // botão "Abrir dossiê" dos alertas da Rede
     dossie: { perm: 'tribunal', modo: 'reply', run: async (ctx, [uid]) => ctx.responder(await dossie(ctx, uid)) },
-    aplicar: { perm: 'tribunal', modo: 'reply', run: (ctx, [tipo, uid]) => aplicar(ctx, tipo, uid) },
+    aplicar: {
+      perm: 'tribunal', modo: 'reply',
+      unico: (ctx, [tipo, uid]) => `${tipo}:${uid}:${ctx.campo('valor')}:${ctx.campo('motivo')}`,
+      run: (ctx, [tipo, uid]) => aplicar(ctx, tipo, uid),
+    },
     revogar: {
       perm: 'tribunal',
       run: async (ctx, [id]) => {

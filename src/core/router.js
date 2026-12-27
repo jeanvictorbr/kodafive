@@ -7,6 +7,7 @@ const perms = require('./perms');
 const kit = require('../ui/kit');
 const { log, webhook } = require('./log');
 const uso = require('./uso');
+const recusas = require('./recusas');
 
 const L = log('rotas');
 const rotas = new Map();      // 'modulo:acao' -> handler
@@ -58,6 +59,8 @@ async function executar(ctx, h, args, extra) {
   uso.contar(ctx.gid, h.modulo);
   // rotas pesadas (imagem, várias consultas): adia já, antes do trabalho que pode travar o processo
   if (h.adiar && !h.abreModal) await ctx.adiar(typeof h.adiar === 'string' ? h.adiar : undefined);
+  // ação que não pode repetir: `unico` devolve o que identifica o pedido (canal, item, quantidade…)
+  if (h.unico) return recusas.umaVez(ctx, `${ctx.gid}:${ctx.uid}:${h.chave}:${h.unico(ctx, args)}`, () => h.run(ctx, args, extra));
   return h.run(ctx, args, extra);
 }
 
@@ -99,6 +102,13 @@ async function tratar(i) {
     if (e?.code === 10062 || e?.code === 40060) {
       L.warn(`interação expirou antes da resposta (${Date.now() - inicio} ms, código ${e.code}): ${i.customId || i.commandName}`);
       stats.expiradas++;
+      return;
+    }
+    // O Discord recusou a resposta mesmo com novas tentativas: a ação já rodou e não há como avisar a pessoa por aqui.
+    // Fica no console e no resumo do webhook; o próximo clique igual recebe a confirmação que faltou.
+    if (recusas.ehRecusa(e)) {
+      recusas.registrar(i, 'perdidas');
+      recusas.lembrar(ctx);
       return;
     }
     const codigo = Math.random().toString(36).slice(2, 7).toUpperCase();
